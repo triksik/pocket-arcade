@@ -31,7 +31,7 @@ jobs:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./build.sh
+          bash build.sh
           ls -lh pocket-arcade.apk
 
       - name: Download AsteroidOS Qt6 SDK
@@ -41,7 +41,7 @@ jobs:
           sh /tmp/asteroid-sdk.sh -y -d "$HOME/asteroid-sdk"
 
       - name: Fetch AsteroidOS deps (ECM + libasteroidapp6)
-        run: ./tools/fetch-asteroid-deps.sh "$HOME/asteroid-sdk" "$HOME/asteroid-deps"
+        run: sh tools/fetch-asteroid-deps.sh "$HOME/asteroid-sdk" "$HOME/asteroid-deps"
 
       - name: Build AsteroidOS IPK
         run: |
