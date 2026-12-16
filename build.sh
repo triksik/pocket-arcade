@@ -13,7 +13,9 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 ANDROID_JAR="$SDK/platforms/android-30/android.jar"   # API 30 = Wear OS 3.5
 [ -f "$ANDROID_JAR" ] || ANDROID_JAR="$SDK/platforms/android-11/android.jar"
-BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
+BT="$SDK/build-tools/android-11"
+[ -d "$BT" ] || BT="$SDK/build-tools/30.0.3"
+[ -d "$BT" ] || BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
 BT="${BT%/}"
 
 # Launcher icons are generated, not committed (no binaries in repo).
