@@ -1,0 +1,7 @@
+build/
+asteroid/build/
+debug.keystore
+*.apk
+*.apk.idsig
+*.ipk
+app/src/main/res/mipmap-*/ic_launcher.png
