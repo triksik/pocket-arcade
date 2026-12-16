@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Categories=Applications;
+Exec=asteroid-arcade
+Icon=ios-star-outline
+X-Asteroid-Center-Color=#222222
+X-Asteroid-Outer-Color=#000000
