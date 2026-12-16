@@ -34,8 +34,6 @@ jobs:
           ls "$ANDROID_SDK_ROOT/platforms" "$ANDROID_SDK_ROOT/build-tools"
 
       - name: Build Wear OS APK
-        env:
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           bash build.sh
