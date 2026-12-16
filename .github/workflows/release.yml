@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -21,10 +22,16 @@ jobs:
           java-version: 17
 
       - name: Install Android SDK pieces (API 30 = Wear OS 3.5)
+        # Direct zips: sdkmanager downloads have stalled mid-way in CI.
         run: |
-          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-30" "build-tools;30.0.3"
+          mkdir -p "$ANDROID_SDK_ROOT/platforms" "$ANDROID_SDK_ROOT/build-tools"
+          curl -fsSL -o /tmp/platform.zip \
+            https://dl.google.com/android/repository/platform-30_r03.zip
+          curl -fsSL -o /tmp/build-tools.zip \
+            https://dl.google.com/android/repository/build-tools_r30.0.3-linux.zip
+          unzip -q /tmp/platform.zip -d "$ANDROID_SDK_ROOT/platforms"
+          unzip -q /tmp/build-tools.zip -d "$ANDROID_SDK_ROOT/build-tools"
+          ls "$ANDROID_SDK_ROOT/platforms" "$ANDROID_SDK_ROOT/build-tools"
 
       - name: Build Wear OS APK
         env:
