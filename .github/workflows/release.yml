@@ -40,12 +40,18 @@ jobs:
             https://release.asteroidos.org/nightlies/sdk/oecore-meta-toolchain-qt6-x86_64-armv7vehf-neon-sturgeon-toolchain-nodistro.0.sh
           sh /tmp/asteroid-sdk.sh -y -d "$HOME/asteroid-sdk"
 
+      - name: Fetch AsteroidOS deps (ECM + libasteroidapp6)
+        run: ./tools/fetch-asteroid-deps.sh "$HOME/asteroid-sdk" "$HOME/asteroid-deps"
+
       - name: Build AsteroidOS IPK
         run: |
           export CMAKE_PROGRAM_PATH="$HOME/asteroid-sdk/sysroots/armv7vehf-neon-oe-linux-gnueabi/usr/bin/"
+          export PATH="$HOME/asteroid-deps/bin:$PATH"
           # shellcheck disable=SC1091
           source "$HOME/asteroid-sdk/environment-setup-armv7vehf-neon-oe-linux-gnueabi"
-          cmake -S asteroid -B asteroid/build -DCMAKE_INSTALL_PREFIX:PATH=/usr
+          cmake -S asteroid -B asteroid/build -DCMAKE_INSTALL_PREFIX:PATH=/usr \
+            -DECM_DIR="$HOME/asteroid-deps/share/ECM/cmake" \
+            -DAsteroidApp6_DIR="$HOME/asteroid-deps/lib/cmake/asteroidapp6"
           cmake --build asteroid/build --target package
           ls -lh asteroid/build/*.ipk
           cp asteroid/build/*.ipk ./asteroid-arcade.ipk
