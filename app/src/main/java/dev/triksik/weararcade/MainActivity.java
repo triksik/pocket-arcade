@@ -90,7 +90,9 @@ public class MainActivity extends Activity {
 
 class ArcadeView extends View {
     // Screens
-    private static final int MENU = 0, FLAPPY = 1, SNAKE = 2, BREAKOUT = 3, TAP = 4, MP = 5;
+    private static final int MENU = 0, FLAPPY = 1, SNAKE = 2, BREAKOUT = 3, TAP = 4, MP = 5,
+            G2048 = 6, SIMON = 7, WHACK = 8, PONG = 9, CATCH = 10, MINES = 11,
+            BLOCKS = 12, ASTEROIDS = 13;
     // Per-game state
     private static final int READY = 0, PLAY = 1, OVER = 2;
 
@@ -121,7 +123,7 @@ class ArcadeView extends View {
     private float stateSendAcc = 0f;
     private static final int[] PLAYER_COLORS = {
             0xFFFFD54F, 0xFF8BC34A, 0xFF42A5F5, 0xFFEC407A, 0xFFFF9800, 0xFFAB47BC};
-    private static final String[] MP_GAME_KEYS = {"flappy", "snake", "breakout", "tap"};
+    // race games are RACE_IDS; keys come from GAME_KEYS
 
     // Seeded sequences for races (identical on every watch)
     private long rngState = 1;
@@ -129,6 +131,15 @@ class ArcadeView extends View {
     private final float[][] seededTargets = new float[256][2];
     private final int[][] seededFoods = new int[256][2];
     private final float[] seededLaunch = new float[256];
+    private long seqRngState = 1;
+
+    /** Next float for new games: seeded LCG on demand in races (matches
+     *  the AsteroidOS side exactly, no wrap-around), random otherwise. */
+    private float nextGameFloat() {
+        if (!mpRace) return random.nextFloat();
+        seqRngState = (seqRngState * 1664525L + 1013904223L) & 0xFFFFFFFFL;
+        return (seqRngState >> 8) / 16777216f;
+    }
     private int gapIdx = 0, targetIdx = 0, foodIdx = 0, launchIdx = 0;
 
     private boolean running = false;
@@ -238,12 +249,7 @@ class ArcadeView extends View {
     }
 
     private String bestKey(int game) {
-        switch (game) {
-            case FLAPPY: return "best_flappy";
-            case SNAKE: return "best_snake";
-            case BREAKOUT: return "best_breakout";
-            default: return "best_tap";
-        }
+        return "best_" + GAME_KEYS[game];
     }
 
     private int best(int game) {
@@ -272,6 +278,14 @@ class ArcadeView extends View {
             case SNAKE: resetSnake(); break;
             case BREAKOUT: resetBreakout(); break;
             case TAP: resetTap(); break;
+            case G2048: reset2048(); break;
+            case SIMON: resetSimon(); break;
+            case WHACK: resetWhack(); break;
+            case PONG: resetPong(); break;
+            case CATCH: resetCatch(); break;
+            case MINES: resetMines(); break;
+            case BLOCKS: resetBlocks(); break;
+            case ASTEROIDS: resetAsteroids(); break;
         }
     }
 
@@ -283,6 +297,13 @@ class ArcadeView extends View {
             case SNAKE: updateSnake(dt); break;
             case BREAKOUT: updateBreakout(dt); break;
             case TAP: updateTap(dt); break;
+            case G2048: update2048(dt); break;
+            case SIMON: updateSimon(dt); break;
+            case WHACK: updateWhack(dt); break;
+            case PONG: updatePong(dt); break;
+            case CATCH: updateCatch(dt); break;
+            case BLOCKS: updateBlocks(dt); break;
+            case ASTEROIDS: updateAsteroids(dt); break;
         }
     }
 
@@ -296,6 +317,14 @@ class ArcadeView extends View {
             case SNAKE: drawSnake(c); break;
             case BREAKOUT: drawBreakout(c); break;
             case TAP: drawTap(c); break;
+            case G2048: draw2048(c); break;
+            case SIMON: drawSimon(c); break;
+            case WHACK: drawWhack(c); break;
+            case PONG: drawPong(c); break;
+            case CATCH: drawCatch(c); break;
+            case MINES: drawMines(c); break;
+            case BLOCKS: drawBlocks(c); break;
+            case ASTEROIDS: drawAsteroids(c); break;
             case MP: drawMp(c); break;
         }
         if (mpRace && screen != MP && screen != MENU) drawLeaderboard(c);
@@ -319,12 +348,29 @@ class ArcadeView extends View {
     }
 
     // ---------- menu ----------
-    private static final String[] GAME_NAMES = {"Flappy", "Snake", "Breakout", "Tap Rush", "Multiplayer"};
-    private static final int[] GAME_IDS = {FLAPPY, SNAKE, BREAKOUT, TAP, MP};
-    private static final int[] GAME_COLORS = {0xFF2E7D6B, 0xFF33691E, 0xFF4A2E7D, 0xFF7D2E4A, 0xFF7D5A2E};
+    private static final String[] GAME_NAMES = {
+            "Multiplayer", "Flappy", "Snake", "Breakout", "Tap Rush", "2048",
+            "Simon", "Whack-a-Mole", "Pong", "Star Catch", "Mines", "Blocks", "Asteroids"};
+    private static final int[] GAME_IDS = {
+            MP, FLAPPY, SNAKE, BREAKOUT, TAP, G2048, SIMON, WHACK, PONG, CATCH,
+            MINES, BLOCKS, ASTEROIDS};
+    private static final int[] GAME_COLORS = {
+            0xFF7D5A2E, 0xFF2E7D6B, 0xFF33691E, 0xFF4A2E7D, 0xFF7D2E4A, 0xFF7D6B2E,
+            0xFF2E4A7D, 0xFF5A7D2E, 0xFF2E7D7D, 0xFF6B2E7D, 0xFF555566, 0xFF7D2E2E, 0xFF33334A};
+    // Indexed by game id; "" for MENU/MP.
+    private static final String[] GAME_KEYS = {
+            "", "flappy", "snake", "breakout", "tap", "", "2048", "simon",
+            "whack", "pong", "catch", "mines", "blocks", "asteroids"};
+    private static final int[] RACE_IDS = {FLAPPY, SNAKE, BREAKOUT, TAP, G2048, SIMON, WHACK, CATCH};
+
+    private float menuScroll = 0f;
 
     private float menuRowTop(int i) {
-        return -30f + i * (11.3f + 1.8f);
+        return -30f + i * (11.3f + 1.8f) - menuScroll;
+    }
+
+    private float menuMaxScroll() {
+        return Math.max(0f, GAME_NAMES.length * 13.1f - 68f);
     }
 
     private void drawMenu(Canvas c) {
@@ -340,6 +386,7 @@ class ArcadeView extends View {
 
         for (int i = 0; i < GAME_NAMES.length; i++) {
             float top = menuRowTop(i);
+            if (top < -44f || top > 40f) continue;
             boolean sel = i == menuSel;
             roundRect(c, -34, top, 34, top + 11.3f, 5.6f,
                     sel ? GAME_COLORS[i] : 0xFF1A1A2A);
@@ -351,8 +398,15 @@ class ArcadeView extends View {
                         0xFFFFD54F, Paint.Align.RIGHT, true);
             }
         }
-        text(c, "tap a game", 0, 41.5f, 3.8f,
-                0xFF6E6E88, Paint.Align.CENTER, false);
+        // title/hint bars mask rows scrolling underneath
+        fill(0xFF0B0B14);
+        rect.set(0, 0, w, Y(-31.5f));
+        c.drawRect(rect, paint);
+        rect.set(0, Y(37.5f), w, h);
+        c.drawRect(rect, paint);
+        text(c, "POCKET ARCADE", 0, -36.5f, 6, Color.WHITE, Paint.Align.CENTER, true);
+        text(c, menuScroll < menuMaxScroll() - 1 ? "scroll for more" : "tap a game",
+                0, 43.5f, 3.8f, 0xFF6E6E88, Paint.Align.CENTER, false);
     }
 
     private void drawMenuIcon(Canvas c, int game, float x, float y) {
@@ -384,6 +438,43 @@ class ArcadeView extends View {
                 circle(c, x - 2.2f, y - 1f, 2.2f, 0xFFFFD54F);
                 circle(c, x + 2.4f, y - 1f, 2.2f, 0xFF42A5F5);
                 circle(c, x, y + 2.4f, 2.2f, 0xFFEC407A);
+                break;
+            case G2048:
+                roundRect(c, x - 4, y - 4, x + 4, y + 4, 1.5f, 0xFFEDC22E);
+                text(c, "2", x, y + 2.2f, 6, Color.WHITE, Paint.Align.CENTER, true);
+                break;
+            case SIMON:
+                circle(c, x - 2.2f, y - 2.2f, 2.2f, 0xFFEF5350);
+                circle(c, x + 2.2f, y - 2.2f, 2.2f, 0xFF42A5F5);
+                circle(c, x - 2.2f, y + 2.2f, 2.2f, 0xFFFFCA28);
+                circle(c, x + 2.2f, y + 2.2f, 2.2f, 0xFF66BB6A);
+                break;
+            case WHACK:
+                circle(c, x, y + 1, 3.6f, 0xFF8D6E63);
+                circle(c, x - 1.3f, y - 0.6f, 0.55f, Color.BLACK);
+                circle(c, x + 1.3f, y - 0.6f, 0.55f, Color.BLACK);
+                circle(c, x, y + 1.2f, 0.8f, 0xFFFFAB91);
+                break;
+            case PONG:
+                roundRect(c, x - 4.5f, y - 3, x - 3, y + 3, 0.7f, Color.WHITE);
+                roundRect(c, x + 3, y - 3, x + 4.5f, y + 3, 0.7f, Color.WHITE);
+                circle(c, x, y, 1.2f, Color.WHITE);
+                break;
+            case CATCH:
+                text(c, "★", x, y + 2.6f, 8, 0xFFFFD54F, Paint.Align.CENTER, true);
+                break;
+            case MINES:
+                circle(c, x, y, 3.2f, 0xFF42424E);
+                circle(c, x - 1, y - 1, 0.9f, 0xFFB0B0C0);
+                break;
+            case BLOCKS:
+                roundRect(c, x - 4, y - 1, x - 1, y + 2, 0.5f, 0xFFAB47BC);
+                roundRect(c, x - 1, y - 1, x + 2, y + 2, 0.5f, 0xFFAB47BC);
+                roundRect(c, x - 2.5f, y - 4, x + 0.5f, y - 1, 0.5f, 0xFFAB47BC);
+                break;
+            case ASTEROIDS:
+                circle(c, x + 1.5f, y - 1.5f, 2.8f, 0xFF8D8DA3);
+                circle(c, x - 2.5f, y + 2.5f, 1.8f, 0xFF6E6E88);
                 break;
             case TAP:
                 circle(c, x, y, 4f, 0xFFEF5350);
@@ -885,6 +976,887 @@ class ArcadeView extends View {
         }
     }
 
+    // ---------- 2048 ----------
+    private final int[][] grid2048 = new int[4][4];
+    private float time2048;
+
+    private void reset2048() {
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) grid2048[y][x] = 0;
+        time2048 = 90f;
+        spawn2048();
+        spawn2048();
+    }
+
+    private void spawn2048() {
+        int empty = 0;
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (grid2048[y][x] == 0) empty++;
+        if (empty == 0) return;
+        int pick = (int) (nextGameFloat() * empty) % empty;
+        int value = nextGameFloat() < 0.9f ? 2 : 4;
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 4; x++) {
+                if (grid2048[y][x] == 0 && pick-- == 0) {
+                    grid2048[y][x] = value;
+                    return;
+                }
+            }
+        }
+    }
+
+    private void move2048(int dx, int dy) {
+        if (state == READY) state = PLAY;
+        if (state != PLAY) return;
+        boolean moved = false;
+        // iterate from the leading edge
+        for (int i = 0; i < 4; i++) {
+            int[] line = new int[4];
+            for (int j = 0; j < 4; j++) {
+                int x = dx == 1 ? 3 - j : dx == -1 ? j : i;
+                int y = dy == 1 ? 3 - j : dy == -1 ? j : i;
+                line[j] = grid2048[y][x];
+            }
+            int[] merged = new int[4];
+            int m = 0;
+            for (int j = 0; j < 4; j++) {
+                if (line[j] == 0) continue;
+                if (m > 0 && merged[m - 1] == line[j] && merged[m - 1] > 0) {
+                    merged[m - 1] = -merged[m - 1] * 2; // negative = just merged
+                    score += -merged[m - 1];
+                } else {
+                    merged[m++] = line[j];
+                }
+            }
+            for (int j = 0; j < 4; j++) {
+                int x = dx == 1 ? 3 - j : dx == -1 ? j : i;
+                int y = dy == 1 ? 3 - j : dy == -1 ? j : i;
+                int v = Math.abs(merged[j]);
+                if (grid2048[y][x] != v) moved = true;
+                grid2048[y][x] = v;
+            }
+        }
+        if (moved) {
+            buzz(12);
+            spawn2048();
+            if (!canMove2048()) gameOver();
+        }
+    }
+
+    private boolean canMove2048() {
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 4; x++) {
+                if (grid2048[y][x] == 0) return true;
+                if (x < 3 && grid2048[y][x] == grid2048[y][x + 1]) return true;
+                if (y < 3 && grid2048[y][x] == grid2048[y + 1][x]) return true;
+            }
+        }
+        return false;
+    }
+
+    private void update2048(float dt) {
+        if (mpRace && state == PLAY) {
+            time2048 -= dt;
+            if (time2048 <= 0) {
+                time2048 = 0;
+                gameOver();
+            }
+        }
+    }
+
+    private void draw2048(Canvas c) {
+        fill(0xFF1A140E);
+        c.drawRect(0, 0, w, h, paint);
+        float cell = 17.5f, left = -cell * 2, top = -cell * 2 + 4;
+        int[] colors = {0xFF3A322A, 0xFFEEE4DA, 0xFFEDE0C8, 0xFFF2B179, 0xFFF59563,
+                0xFFF67C5F, 0xFFF65E3B, 0xFFEDCF72, 0xFFEDCC61, 0xFFEDC850,
+                0xFFEDC53F, 0xFFEDC22E};
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 4; x++) {
+                int v = grid2048[y][x];
+                int idx = v == 0 ? 0 : Math.min(11, Integer.numberOfTrailingZeros(v));
+                roundRect(c, left + x * cell + 0.8f, top + y * cell + 0.8f,
+                        left + (x + 1) * cell - 0.8f, top + (y + 1) * cell - 0.8f,
+                        2, colors[idx]);
+                if (v > 0) {
+                    text(c, String.valueOf(v), left + (x + 0.5f) * cell,
+                            top + (y + 0.5f) * cell + 2.4f, v < 100 ? 7 : v < 1000 ? 6 : 5,
+                            v <= 4 ? 0xFF776E65 : Color.WHITE, Paint.Align.CENTER, true);
+                }
+            }
+        }
+        text(c, String.valueOf(score), 0, -38, 8, Color.WHITE, Paint.Align.CENTER, true);
+        if (mpRace && state == PLAY) {
+            text(c, String.valueOf((int) Math.ceil(time2048)), 30, -38, 6,
+                    0xFFFFD54F, Paint.Align.CENTER, true);
+        }
+        if (state == READY) {
+            text(c, "Swipe to merge", 0, 46, 4.6f, 0xFFC8B8A8, Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Game over", mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Simon ----------
+    private final ArrayList<Integer> simonSeq = new ArrayList<>();
+    private int simonStep, simonFlashPad;
+    private float simonTimer;
+    private boolean simonShowing;
+    private static final int[] SIMON_COLORS = {0xFFEF5350, 0xFF42A5F5, 0xFFFFCA28, 0xFF66BB6A};
+    private static final int[] SIMON_DIM = {0xFF5A2222, 0xFF1E3A5A, 0xFF5A4A14, 0xFF24401F};
+
+    private void resetSimon() {
+        simonSeq.clear();
+        simonStep = 0;
+        simonFlashPad = -1;
+        simonShowing = false;
+        simonTimer = 0;
+    }
+
+    private void startSimonPlayback() {
+        state = PLAY;
+        simonSeq.add((int) (nextGameFloat() * 4) % 4);
+        simonStep = 0;
+        simonShowing = true;
+        simonTimer = 0.55f;
+        simonFlashPad = -1;
+    }
+
+    private void updateSimon(float dt) {
+        if (state != PLAY) return;
+        simonTimer -= dt;
+        if (simonShowing) {
+            if (simonTimer <= 0) {
+                if (simonFlashPad >= 0) {
+                    simonFlashPad = -1;
+                    simonStep++;
+                    simonTimer = 0.18f;
+                } else if (simonStep < simonSeq.size()) {
+                    simonFlashPad = simonSeq.get(simonStep);
+                    simonTimer = Math.max(0.28f, 0.55f - simonSeq.size() * 0.02f);
+                    buzz(20);
+                } else {
+                    simonShowing = false;
+                    simonStep = 0;
+                }
+            }
+        } else if (simonFlashPad >= 0 && simonTimer <= 0) {
+            simonFlashPad = -1;
+        }
+    }
+
+    private void simonTap(float ux, float uy) {
+        if (simonShowing) return;
+        int pad = (ux >= 0 ? 1 : 0) + (uy >= 4 ? 2 : 0);
+        if (Math.abs(ux) > 34 || uy < -30 || uy > 38) return;
+        simonFlashPad = pad;
+        simonTimer = 0.25f;
+        if (pad == simonSeq.get(simonStep)) {
+            buzz(25);
+            simonStep++;
+            if (simonStep >= simonSeq.size()) {
+                score = simonSeq.size();
+                simonTimer = 0.7f;
+                // brief pause, then next round via showing with step reset
+                simonShowing = true;
+                simonStep = 0;
+                simonSeq.add((int) (nextGameFloat() * 4) % 4);
+                simonFlashPad = -1;
+            }
+        } else {
+            gameOver();
+        }
+    }
+
+    private void drawSimon(Canvas c) {
+        fill(0xFF0B0B14);
+        c.drawRect(0, 0, w, h, paint);
+        for (int i = 0; i < 4; i++) {
+            float px = i % 2 == 0 ? -17 : 17;
+            float py = i < 2 ? -13 : 21;
+            boolean lit = simonFlashPad == i;
+            roundRect(c, px - 15, py - 15, px + 15, py + 15, 6,
+                    lit ? SIMON_COLORS[i] : SIMON_DIM[i]);
+        }
+        text(c, String.valueOf(score), 0, -38, 8, Color.WHITE, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Tap to start", 0, 46, 4.6f, 0xFF9E9EB8, Paint.Align.CENTER, false);
+        } else if (state == PLAY) {
+            text(c, simonShowing ? "Watch…" : "Your turn", 0, 46, 4.6f,
+                    0xFF9E9EB8, Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Wrong pad!", mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Whack-a-Mole ----------
+    private int moleHole;
+    private float moleTimer, whackTimeLeft;
+
+    private void resetWhack() {
+        whackTimeLeft = 30f;
+        moleHole = -1;
+        moleTimer = 0;
+    }
+
+    private float moleWindow() {
+        return Math.max(0.45f, 0.9f - score * 0.015f);
+    }
+
+    private void updateWhack(float dt) {
+        if (state != PLAY) return;
+        whackTimeLeft -= dt;
+        if (whackTimeLeft <= 0) {
+            whackTimeLeft = 0;
+            gameOver();
+            return;
+        }
+        moleTimer -= dt;
+        if (moleTimer <= 0) {
+            moleHole = (int) (nextGameFloat() * 9) % 9;
+            moleTimer = moleWindow();
+        }
+    }
+
+    private void whackTap(float ux, float uy) {
+        if (moleHole < 0) return;
+        float hx = -24 + (moleHole % 3) * 24;
+        float hy = -20 + (moleHole / 3) * 24;
+        if (Math.hypot(ux - hx, uy - hy) <= 11f) {
+            score++;
+            buzz(20);
+            moleHole = -1;
+            moleTimer = 0.12f;
+        }
+    }
+
+    private void drawWhack(Canvas c) {
+        fill(0xFF12240F);
+        c.drawRect(0, 0, w, h, paint);
+        for (int i = 0; i < 9; i++) {
+            float hx = -24 + (i % 3) * 24;
+            float hy = -20 + (i / 3) * 24;
+            circle(c, hx, hy + 3, 9.5f, 0xFF2E1F14);
+            if (i == moleHole && state == PLAY) {
+                float pop = Math.min(1f, moleTimer / 0.15f);
+                circle(c, hx, hy + 3 - 5 * pop, 7.5f, 0xFF8D6E63);
+                circle(c, hx - 2.6f, hy - 3.5f * pop, 1f, Color.BLACK);
+                circle(c, hx + 2.6f, hy - 3.5f * pop, 1f, Color.BLACK);
+                circle(c, hx, hy + 1.5f - 4 * pop, 1.6f, 0xFFFFAB91);
+            }
+        }
+        text(c, String.valueOf(score), -24, -38, 8, Color.WHITE, Paint.Align.CENTER, true);
+        text(c, String.valueOf((int) Math.ceil(whackTimeLeft)), 24, -38, 8,
+                0xFFFFD54F, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Tap to start", 0, 46, 4.6f, 0xFFA5D6A7, Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Time!", mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Pong ----------
+    private float pongPaddleX, pongAiX, pongBallX, pongBallY, pongVX, pongVY;
+    private int pongAiScore;
+
+    private float clampPong(float ux) {
+        return Math.max(-28f, Math.min(28f, ux));
+    }
+
+    private void resetPong() {
+        pongPaddleX = 0;
+        pongAiX = 0;
+        pongAiScore = 0;
+        pongBallX = 0;
+        pongBallY = 0;
+        pongVX = 0;
+        pongVY = 0;
+    }
+
+    private void launchPong() {
+        float angle = (random.nextFloat() - 0.5f) * 0.8f;
+        float speed = 46f;
+        pongVX = (float) Math.sin(angle) * speed;
+        pongVY = (random.nextBoolean() ? 1 : -1) * (float) Math.cos(angle) * speed;
+        state = PLAY;
+    }
+
+    private void updatePong(float dt) {
+        if (state != PLAY) return;
+        // AI tracks with capped speed
+        float aiSpeed = 34f + score * 2f;
+        float diff = pongBallX - pongAiX;
+        pongAiX += Math.max(-aiSpeed * dt, Math.min(aiSpeed * dt, diff));
+        pongAiX = clampPong(pongAiX);
+
+        pongBallX += pongVX * dt;
+        pongBallY += pongVY * dt;
+        if (pongBallX < -38f) { pongBallX = -38f; pongVX = Math.abs(pongVX); }
+        if (pongBallX > 38f) { pongBallX = 38f; pongVX = -Math.abs(pongVX); }
+        // player paddle (bottom, y=38), AI paddle (top, y=-38)
+        if (pongVY > 0 && pongBallY > 35f && pongBallY < 40f
+                && Math.abs(pongBallX - pongPaddleX) <= 12f) {
+            bouncePong(pongPaddleX, true);
+        } else if (pongVY < 0 && pongBallY < -35f && pongBallY > -40f
+                && Math.abs(pongBallX - pongAiX) <= 12f) {
+            bouncePong(pongAiX, false);
+        }
+        if (pongBallY > 48f) {
+            pongAiScore++;
+            buzz(80);
+            if (pongAiScore >= 5) gameOver();
+            else resetPongBall();
+        } else if (pongBallY < -48f) {
+            score++;
+            buzz(30);
+            if (score >= 5) gameOver();
+            else resetPongBall();
+        }
+    }
+
+    private void resetPongBall() {
+        pongBallX = 0;
+        pongBallY = 0;
+        state = READY;
+    }
+
+    private void bouncePong(float paddleX, boolean player) {
+        float offset = (pongBallX - paddleX) / 12f;
+        float speed = Math.min(78f, (float) Math.hypot(pongVX, pongVY) * 1.06f);
+        float angle = offset * 1.0f;
+        pongVX = (float) Math.sin(angle) * speed;
+        pongVY = (player ? -1 : 1) * (float) Math.cos(angle) * speed;
+        pongBallY = player ? 34.5f : -34.5f;
+        buzz(10);
+    }
+
+    private void drawPong(Canvas c) {
+        fill(0xFF050508);
+        c.drawRect(0, 0, w, h, paint);
+        // centre line
+        for (float x = -36; x <= 36; x += 6) {
+            fill(0xFF2A2A3A);
+            rect.set(X(x), Y(-0.6f), X(x + 3), Y(0.6f));
+            c.drawRect(rect, paint);
+        }
+        roundRect(c, pongAiX - 12, -40, pongAiX + 12, -36.5f, 1.7f, 0xFFEF5350);
+        roundRect(c, pongPaddleX - 12, 36.5f, pongPaddleX + 12, 40, 1.7f, 0xFF42A5F5);
+        circle(c, pongBallX, pongBallY, 2.2f, Color.WHITE);
+        text(c, String.valueOf(pongAiScore), -30, -22, 9, 0xFFEF5350, Paint.Align.CENTER, true);
+        text(c, String.valueOf(score), -30, 30, 9, 0xFF42A5F5, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Drag · tap to serve", 0, 14, 4.6f, 0xFF9E9EB8, Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, score >= 5 ? "You win!" : "AI wins", "tap to retry");
+        }
+    }
+
+    // ---------- Star Catch ----------
+    private float basketX, catchTimeLeft, dropTimer, stunTimer;
+    private final ArrayList<float[]> drops = new ArrayList<>(); // {x, y, vy, bomb}
+
+    private float clampBasket(float ux) {
+        return Math.max(-34f, Math.min(34f, ux));
+    }
+
+    private void resetCatch() {
+        basketX = 0;
+        catchTimeLeft = 45f;
+        dropTimer = 0.4f;
+        stunTimer = 0;
+        drops.clear();
+    }
+
+    private void updateCatch(float dt) {
+        if (state != PLAY) return;
+        catchTimeLeft -= dt;
+        if (catchTimeLeft <= 0) {
+            catchTimeLeft = 0;
+            gameOver();
+            return;
+        }
+        if (stunTimer > 0) stunTimer -= dt;
+        dropTimer -= dt;
+        if (dropTimer <= 0) {
+            float x = -36f + nextGameFloat() * 72f;
+            boolean bomb = nextGameFloat() < 0.22f;
+            float vy = 26f + random.nextFloat() * 14f + (45f - catchTimeLeft) * 0.25f;
+            drops.add(new float[]{x, -48f, vy, bomb ? 1 : 0});
+            dropTimer = Math.max(0.38f, 0.85f - (45f - catchTimeLeft) * 0.011f);
+        }
+        for (int i = drops.size() - 1; i >= 0; i--) {
+            float[] d = drops.get(i);
+            d[1] += d[2] * dt;
+            if (d[1] > 36f && d[1] < 44f && Math.abs(d[0] - basketX) <= 10f) {
+                if (d[3] == 1) {
+                    score = Math.max(0, score - 3);
+                    stunTimer = 0.6f;
+                    buzz(120);
+                } else {
+                    score++;
+                    buzz(15);
+                }
+                drops.remove(i);
+            } else if (d[1] > 52f) {
+                drops.remove(i);
+            }
+        }
+    }
+
+    private void drawCatch(Canvas c) {
+        fill(stunTimer > 0 ? 0xFF2A0E0E : 0xFF0A0A1E);
+        c.drawRect(0, 0, w, h, paint);
+        for (int i = 0; i < 30; i++) {
+            circle(c, -48 + ((i * 41) % 96), -48 + ((i * 59) % 96), 0.35f, 0xFF33335A);
+        }
+        for (float[] d : drops) {
+            if (d[3] == 1) {
+                circle(c, d[0], d[1], 3.6f, 0xFF22222E);
+                circle(c, d[0] - 1.1f, d[1] - 1.1f, 1f, 0xFF8E8EA8);
+                text(c, "✸", d[0] + 2.5f, d[1] - 2.5f, 4, 0xFFFF9800, Paint.Align.CENTER, true);
+            } else {
+                text(c, "★", d[0], d[1] + 3f, 8.5f, 0xFFFFD54F, Paint.Align.CENTER, true);
+            }
+        }
+        // basket
+        roundRect(c, basketX - 10, 38, basketX + 10, 44, 2, 0xFFAB47BC);
+        roundRect(c, basketX - 11, 36.5f, basketX + 11, 39, 1.2f, 0xFFCE93D8);
+        text(c, String.valueOf(score), -24, -38, 8, Color.WHITE, Paint.Align.CENTER, true);
+        text(c, String.valueOf((int) Math.ceil(catchTimeLeft)), 24, -38, 8,
+                0xFFFFD54F, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Drag the basket", 0, 14, 5, 0xFFB0B0D8, Paint.Align.CENTER, false);
+            text(c, "★ +1 · bomb -3", 0, 21, 4.6f, 0xFF8E8EA8, Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Time!", mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Mines ----------
+    private static final int MINES_N = 7, MINES_COUNT = 8;
+    private final boolean[][] mineGrid = new boolean[MINES_N][MINES_N];
+    private final boolean[][] revealed = new boolean[MINES_N][MINES_N];
+    private final boolean[][] flagged = new boolean[MINES_N][MINES_N];
+    private boolean minesPlaced, flagMode, minesWon;
+
+    private void resetMines() {
+        for (int y = 0; y < MINES_N; y++) {
+            for (int x = 0; x < MINES_N; x++) {
+                mineGrid[y][x] = revealed[y][x] = flagged[y][x] = false;
+            }
+        }
+        minesPlaced = false;
+        flagMode = false;
+        minesWon = false;
+        state = PLAY;
+    }
+
+    private void placeMines(int safeX, int safeY) {
+        int placed = 0;
+        while (placed < MINES_COUNT) {
+            int x = random.nextInt(MINES_N);
+            int y = random.nextInt(MINES_N);
+            if (mineGrid[y][x]) continue;
+            if (Math.abs(x - safeX) <= 1 && Math.abs(y - safeY) <= 1) continue;
+            mineGrid[y][x] = true;
+            placed++;
+        }
+        minesPlaced = true;
+    }
+
+    private int adjacentMines(int x, int y) {
+        int n = 0;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                int nx = x + dx, ny = y + dy;
+                if (nx >= 0 && ny >= 0 && nx < MINES_N && ny < MINES_N
+                        && mineGrid[ny][nx]) n++;
+            }
+        }
+        return n;
+    }
+
+    private void revealCell(int x, int y) {
+        if (x < 0 || y < 0 || x >= MINES_N || y >= MINES_N) return;
+        if (revealed[y][x] || flagged[y][x]) return;
+        revealed[y][x] = true;
+        score++;
+        if (adjacentMines(x, y) == 0) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx != 0 || dy != 0) revealCell(x + dx, y + dy);
+                }
+            }
+        }
+    }
+
+    private void minesTap(float ux, float uy) {
+        // flag-mode toggle button, bottom centre
+        if (Math.abs(ux) <= 16 && uy >= 38 && uy <= 49) {
+            flagMode = !flagMode;
+            buzz(15);
+            return;
+        }
+        float cell = 11.4f, left = -cell * MINES_N / 2f, top = -cell * MINES_N / 2f + 2;
+        int gx = (int) Math.floor((ux - left) / cell);
+        int gy = (int) Math.floor((uy - top) / cell);
+        if (gx < 0 || gy < 0 || gx >= MINES_N || gy >= MINES_N) return;
+        if (flagMode) {
+            if (!revealed[gy][gx]) {
+                flagged[gy][gx] = !flagged[gy][gx];
+                buzz(12);
+            }
+            return;
+        }
+        if (flagged[gy][gx] || revealed[gy][gx]) return;
+        if (!minesPlaced) placeMines(gx, gy);
+        if (mineGrid[gy][gx]) {
+            revealed[gy][gx] = true;
+            gameOver();
+            return;
+        }
+        revealCell(gx, gy);
+        buzz(12);
+        if (score >= MINES_N * MINES_N - MINES_COUNT) {
+            minesWon = true;
+            score += 50;
+            gameOver();
+        }
+    }
+
+    private void drawMines(Canvas c) {
+        fill(0xFF101014);
+        c.drawRect(0, 0, w, h, paint);
+        float cell = 11.4f, left = -cell * MINES_N / 2f, top = -cell * MINES_N / 2f + 2;
+        int[] numColors = {0, 0xFF42A5F5, 0xFF66BB6A, 0xFFEF5350, 0xFFAB47BC,
+                0xFFFF9800, 0xFF26A69A, 0xFFFFFFFF, 0xFF9E9E9E};
+        for (int y = 0; y < MINES_N; y++) {
+            for (int x = 0; x < MINES_N; x++) {
+                float cxu = left + (x + 0.5f) * cell;
+                float cyu = top + (y + 0.5f) * cell;
+                boolean showMine = mineGrid[y][x] && (revealed[y][x] || state == OVER);
+                roundRect(c, left + x * cell + 0.5f, top + y * cell + 0.5f,
+                        left + (x + 1) * cell - 0.5f, top + (y + 1) * cell - 0.5f, 1.6f,
+                        revealed[y][x] ? 0xFF1E1E28 : 0xFF33334A);
+                if (showMine) {
+                    circle(c, cxu, cyu, 3.2f, revealed[y][x] ? 0xFFEF5350 : 0xFF42424E);
+                } else if (flagged[y][x]) {
+                    text(c, "⚑", cxu, cyu + 2.4f, 6.5f, 0xFFEF5350, Paint.Align.CENTER, true);
+                } else if (revealed[y][x]) {
+                    int n = adjacentMines(x, y);
+                    if (n > 0) {
+                        text(c, String.valueOf(n), cxu, cyu + 2.4f, 6.5f,
+                                numColors[n], Paint.Align.CENTER, true);
+                    }
+                }
+            }
+        }
+        text(c, String.valueOf(score), 0, -41, 7, Color.WHITE, Paint.Align.CENTER, true);
+        roundRect(c, -16, 39, 16, 47.5f, 4.2f, flagMode ? 0xFF7D2E2E : 0xFF26263A);
+        text(c, flagMode ? "⚑ Flagging" : "⚑ Flag", 0, 45.2f, 4.8f,
+                Color.WHITE, Paint.Align.CENTER, true);
+        if (state == OVER) {
+            drawOverlay(c, minesWon ? "Cleared!" : "Boom!", "tap to retry");
+        }
+    }
+
+    // ---------- Blocks ----------
+    private static final int BLOCKS_W = 10, BLOCKS_H = 16;
+    private final int[][] well = new int[BLOCKS_H][BLOCKS_W]; // colour index+1
+    private static final int[][][] TETROMINOES = {
+            {{0, 0}, {1, 0}, {2, 0}, {3, 0}},          // I
+            {{0, 0}, {1, 0}, {0, 1}, {1, 1}},          // O
+            {{1, 0}, {0, 1}, {1, 1}, {2, 1}},          // T
+            {{1, 0}, {2, 0}, {0, 1}, {1, 1}},          // S
+            {{0, 0}, {1, 0}, {1, 1}, {2, 1}},          // Z
+            {{0, 0}, {0, 1}, {1, 1}, {2, 1}},          // J
+            {{2, 0}, {0, 1}, {1, 1}, {2, 1}},          // L
+    };
+    private static final int[] BLOCK_COLORS = {
+            0xFF26C6DA, 0xFFFFCA28, 0xFFAB47BC, 0xFF66BB6A,
+            0xFFEF5350, 0xFF42A5F5, 0xFFFF9800};
+    private int pieceType, pieceX, pieceY, pieceRot, blocksLines;
+    private float blocksAcc;
+
+    private int[][] pieceCells(int type, int rot) {
+        int[][] cells = new int[4][2];
+        for (int i = 0; i < 4; i++) {
+            int x = TETROMINOES[type][i][0];
+            int y = TETROMINOES[type][i][1];
+            for (int r = 0; r < rot; r++) {
+                int t = x;
+                x = 2 - y;
+                y = t;
+            }
+            cells[i][0] = x;
+            cells[i][1] = y;
+        }
+        return cells;
+    }
+
+    private boolean blocksCollides(int type, int rot, int px, int py) {
+        for (int[] cell : pieceCells(type, rot)) {
+            int x = px + cell[0];
+            int y = py + cell[1];
+            if (x < 0 || x >= BLOCKS_W || y >= BLOCKS_H) return true;
+            if (y >= 0 && well[y][x] != 0) return true;
+        }
+        return false;
+    }
+
+    private void resetBlocks() {
+        for (int y = 0; y < BLOCKS_H; y++) {
+            for (int x = 0; x < BLOCKS_W; x++) well[y][x] = 0;
+        }
+        blocksLines = 0;
+        blocksAcc = 0;
+        spawnPiece();
+    }
+
+    private void spawnPiece() {
+        pieceType = random.nextInt(7);
+        pieceRot = 0;
+        pieceX = 3;
+        pieceY = -1;
+        if (blocksCollides(pieceType, pieceRot, pieceX, pieceY)) {
+            gameOver();
+        }
+    }
+
+    private void moveBlocks(int dx) {
+        if (state != PLAY) return;
+        if (!blocksCollides(pieceType, pieceRot, pieceX + dx, pieceY)) {
+            pieceX += dx;
+            buzz(8);
+        }
+    }
+
+    private void rotateBlocks() {
+        if (state != PLAY) return;
+        int next = (pieceRot + 1) % 4;
+        if (!blocksCollides(pieceType, next, pieceX, pieceY)) {
+            pieceRot = next;
+            buzz(8);
+        } else if (!blocksCollides(pieceType, next, pieceX - 1, pieceY)) {
+            pieceX--;
+            pieceRot = next;
+        } else if (!blocksCollides(pieceType, next, pieceX + 1, pieceY)) {
+            pieceX++;
+            pieceRot = next;
+        }
+    }
+
+    private void hardDropBlocks() {
+        if (state != PLAY) return;
+        int dist = 0;
+        while (!blocksCollides(pieceType, pieceRot, pieceX, pieceY + 1)) {
+            pieceY++;
+            dist++;
+        }
+        score += dist;
+        lockPiece();
+    }
+
+    private void lockPiece() {
+        for (int[] cell : pieceCells(pieceType, pieceRot)) {
+            int x = pieceX + cell[0];
+            int y = pieceY + cell[1];
+            if (y < 0) {
+                gameOver();
+                return;
+            }
+            well[y][x] = pieceType + 1;
+        }
+        int cleared = 0;
+        for (int y = BLOCKS_H - 1; y >= 0; y--) {
+            boolean full = true;
+            for (int x = 0; x < BLOCKS_W; x++) if (well[y][x] == 0) full = false;
+            if (full) {
+                cleared++;
+                for (int yy = y; yy > 0; yy--) {
+                    System.arraycopy(well[yy - 1], 0, well[yy], 0, BLOCKS_W);
+                }
+                for (int x = 0; x < BLOCKS_W; x++) well[0][x] = 0;
+                y++;
+            }
+        }
+        if (cleared > 0) {
+            int[] points = {0, 100, 300, 500, 800};
+            score += points[Math.min(4, cleared)];
+            blocksLines += cleared;
+            buzz(40);
+        } else {
+            buzz(15);
+        }
+        spawnPiece();
+    }
+
+    private void updateBlocks(float dt) {
+        if (state != PLAY) return;
+        float interval = Math.max(0.12f, 0.65f - (blocksLines / 5) * 0.07f);
+        blocksAcc += dt;
+        while (blocksAcc >= interval && state == PLAY) {
+            blocksAcc -= interval;
+            if (!blocksCollides(pieceType, pieceRot, pieceX, pieceY + 1)) {
+                pieceY++;
+            } else {
+                lockPiece();
+            }
+        }
+    }
+
+    private void drawBlocks(Canvas c) {
+        fill(0xFF0B0B14);
+        c.drawRect(0, 0, w, h, paint);
+        float cell = 4.9f;
+        float left = -cell * BLOCKS_W / 2f;
+        float top = -cell * BLOCKS_H / 2f + 4;
+        roundRect(c, left - 1.2f, top - 1.2f, left + cell * BLOCKS_W + 1.2f,
+                top + cell * BLOCKS_H + 1.2f, 2, 0xFF16162A);
+        for (int y = 0; y < BLOCKS_H; y++) {
+            for (int x = 0; x < BLOCKS_W; x++) {
+                if (well[y][x] == 0) continue;
+                roundRect(c, left + x * cell + 0.3f, top + y * cell + 0.3f,
+                        left + (x + 1) * cell - 0.3f, top + (y + 1) * cell - 0.3f,
+                        0.8f, BLOCK_COLORS[well[y][x] - 1]);
+            }
+        }
+        if (state != OVER) {
+            for (int[] cellPos : pieceCells(pieceType, pieceRot)) {
+                int x = pieceX + cellPos[0];
+                int y = pieceY + cellPos[1];
+                if (y < 0) continue;
+                roundRect(c, left + x * cell + 0.3f, top + y * cell + 0.3f,
+                        left + (x + 1) * cell - 0.3f, top + (y + 1) * cell - 0.3f,
+                        0.8f, BLOCK_COLORS[pieceType]);
+            }
+        }
+        text(c, String.valueOf(score), 0, -41, 7.5f, Color.WHITE, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Tap to start", 0, 48, 4.4f, 0xFF9E9EB8, Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Game over", "tap to retry");
+        }
+    }
+
+    // ---------- Asteroids ----------
+    private float shipX, shipY, fireTimer, rockTimer, invulnTimer;
+    private int shipLives;
+    private final ArrayList<float[]> rocks = new ArrayList<>();   // {x,y,vx,vy,r}
+    private final ArrayList<float[]> bullets = new ArrayList<>(); // {x,y}
+
+    private void resetAsteroids() {
+        shipX = 0;
+        shipY = 30;
+        shipLives = 3;
+        fireTimer = 0;
+        rockTimer = 0.5f;
+        invulnTimer = 0;
+        rocks.clear();
+        bullets.clear();
+    }
+
+    private void updateAsteroids(float dt) {
+        if (state != PLAY) return;
+        if (invulnTimer > 0) invulnTimer -= dt;
+        fireTimer -= dt;
+        if (fireTimer <= 0) {
+            bullets.add(new float[]{shipX, shipY - 5});
+            fireTimer = 0.28f;
+        }
+        rockTimer -= dt;
+        if (rockTimer <= 0) {
+            float x = -40 + random.nextFloat() * 80;
+            float vx = (random.nextFloat() - 0.5f) * 14f;
+            float vy = 13f + random.nextFloat() * 10f + score * 0.02f;
+            rocks.add(new float[]{x, -52f, vx, vy, 6.5f});
+            rockTimer = Math.max(0.55f, 1.15f - score * 0.004f);
+        }
+        for (int i = bullets.size() - 1; i >= 0; i--) {
+            float[] b = bullets.get(i);
+            b[1] -= 95f * dt;
+            if (b[1] < -54f) bullets.remove(i);
+        }
+        for (int i = rocks.size() - 1; i >= 0; i--) {
+            float[] r = rocks.get(i);
+            r[0] += r[2] * dt;
+            r[1] += r[3] * dt;
+            if (r[0] < -50f) r[0] = 50f;
+            if (r[0] > 50f) r[0] = -50f;
+            if (r[1] > 56f) {
+                rocks.remove(i);
+                continue;
+            }
+            boolean hit = false;
+            for (int j = bullets.size() - 1; j >= 0; j--) {
+                float[] b = bullets.get(j);
+                if (Math.hypot(b[0] - r[0], b[1] - r[1]) <= r[4] + 1f) {
+                    bullets.remove(j);
+                    hit = true;
+                    break;
+                }
+            }
+            if (hit) {
+                rocks.remove(i);
+                if (r[4] > 4.5f) {
+                    score += 10;
+                    rocks.add(new float[]{r[0] - 3, r[1], r[2] - 9f, r[3] + 4f, 3.8f});
+                    rocks.add(new float[]{r[0] + 3, r[1], r[2] + 9f, r[3] + 4f, 3.8f});
+                } else {
+                    score += 20;
+                }
+                buzz(15);
+                continue;
+            }
+            if (invulnTimer <= 0
+                    && Math.hypot(shipX - r[0], shipY - r[1]) <= r[4] + 3.4f) {
+                rocks.remove(i);
+                shipLives--;
+                invulnTimer = 1.6f;
+                buzz(140);
+                if (shipLives <= 0) {
+                    gameOver();
+                    return;
+                }
+            }
+        }
+    }
+
+    private void drawAsteroids(Canvas c) {
+        fill(0xFF05050E);
+        c.drawRect(0, 0, w, h, paint);
+        for (int i = 0; i < 36; i++) {
+            circle(c, -48 + ((i * 37) % 96), -48 + ((i * 53) % 96), 0.35f, 0xFF2A2A44);
+        }
+        for (float[] r : rocks) {
+            circle(c, r[0], r[1], r[4], 0xFF8D8DA3);
+            circle(c, r[0] - r[4] * 0.3f, r[1] - r[4] * 0.25f, r[4] * 0.32f, 0xFF6E6E88);
+            circle(c, r[0] + r[4] * 0.35f, r[1] + r[4] * 0.3f, r[4] * 0.24f, 0xFF6E6E88);
+        }
+        for (float[] b : bullets) {
+            circle(c, b[0], b[1], 0.9f, 0xFFFFD54F);
+        }
+        // ship (blink while invulnerable)
+        if (invulnTimer <= 0 || ((int) (time * 8) % 2 == 0)) {
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(X(shipX), Y(shipY - 5.5f));
+            path.lineTo(X(shipX - 4.2f), Y(shipY + 4.5f));
+            path.lineTo(X(shipX), Y(shipY + 2.2f));
+            path.lineTo(X(shipX + 4.2f), Y(shipY + 4.5f));
+            path.close();
+            fill(0xFF42A5F5);
+            c.drawPath(path, paint);
+            circle(c, shipX, shipY + 5.8f, 1.5f, 0xFFFF9800);
+        }
+        text(c, String.valueOf(score), 0, -41, 7.5f, Color.WHITE, Paint.Align.CENTER, true);
+        for (int i = 0; i < shipLives; i++) {
+            circle(c, 26 + i * 5.5f, -43.5f, 1.9f, 0xFF42A5F5);
+        }
+        if (state == READY) {
+            text(c, "Drag to fly", 0, 14, 5, 0xFFB0B0D8, Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Game over", "tap to retry");
+        }
+    }
+
     // ---------- multiplayer ----------
     private void openMultiplayer() {
         net.start();
@@ -893,14 +1865,21 @@ class ArcadeView extends View {
     }
 
     private String gameKey(int gameId) {
-        return MP_GAME_KEYS[gameId - 1];
+        return GAME_KEYS[gameId];
     }
 
     private int gameIdFromKey(String key) {
-        for (int i = 0; i < MP_GAME_KEYS.length; i++) {
-            if (MP_GAME_KEYS[i].equals(key)) return i + 1;
+        for (int i = 0; i < GAME_KEYS.length; i++) {
+            if (GAME_KEYS[i].equals(key)) return i;
         }
         return FLAPPY;
+    }
+
+    private String gameName(int gameId) {
+        for (int i = 0; i < GAME_IDS.length; i++) {
+            if (GAME_IDS[i] == gameId) return GAME_NAMES[i];
+        }
+        return GAME_NAMES[1];
     }
 
     private float nextSeededFloat() {
@@ -932,6 +1911,7 @@ class ArcadeView extends View {
         for (int i = 0; i < seededLaunch.length; i++) {
             seededLaunch[i] = nextSeededFloat();
         }
+        seqRngState = seed == 0 ? 1 : seed;
     }
 
     private void pollMultiplayer(float dt) {
@@ -953,6 +1933,10 @@ class ArcadeView extends View {
                 case SNAKE: state = PLAY; break;
                 case BREAKOUT: launchBall(); break;
                 case TAP: state = PLAY; break;
+                case G2048: state = PLAY; break;
+                case SIMON: startSimonPlayback(); break;
+                case WHACK: state = PLAY; break;
+                case CATCH: state = PLAY; break;
             }
         }
         if (mpRace && state == PLAY) {
@@ -1060,7 +2044,7 @@ class ArcadeView extends View {
                 break;
             case MP_HOST_LOBBY:
                 text(c, "Room " + net.room, 0, -35, 7.5f, Color.WHITE, Paint.Align.CENTER, true);
-                drawButton(c, -30, 30, "Game: " + GAME_NAMES[mpGameChoice - 1] + " ›", 0xFF26263A);
+                drawButton(c, -30, 30, "Game: " + gameName(mpGameChoice) + " ›", 0xFF26263A);
                 drawRoster(c, -9);
                 drawButton(c, 20, 28, "Start race", 0xFF2E7D32);
                 break;
@@ -1075,7 +2059,7 @@ class ArcadeView extends View {
                     float top = -27;
                     for (int i = 0; i < Math.min(4, rooms.size()); i++) {
                         MpNet.RoomInfo r = rooms.get(i);
-                        String label = r.hostName + " · " + GAME_NAMES[gameIdFromKey(r.game) - 1]
+                        String label = r.hostName + " · " + gameName(gameIdFromKey(r.game))
                                 + " · " + r.count + "/6";
                         drawButton(c, top, 34, label, 0xFF26263A);
                         top += 13.5f;
@@ -1093,7 +2077,7 @@ class ArcadeView extends View {
                     drawButton(c, 6, 26, "Back", 0xFF26263A);
                 } else {
                     text(c, "Room " + net.room, 0, -35, 7.5f, Color.WHITE, Paint.Align.CENTER, true);
-                    text(c, GAME_NAMES[gameIdFromKey(net.game) - 1], 0, -26, 5.5f,
+                    text(c, gameName(gameIdFromKey(net.game)), 0, -26, 5.5f,
                             0xFFFFD54F, Paint.Align.CENTER, true);
                     drawRoster(c, -9);
                     text(c, net.mySlot < 0 ? "Joining…" : "Waiting for host to start…",
@@ -1165,7 +2149,11 @@ class ArcadeView extends View {
                 break;
             case MP_HOST_LOBBY:
                 if (buttonHit(ux, uy, -30, 30)) {
-                    mpGameChoice = mpGameChoice % 4 + 1;
+                    int idx = 0;
+                    for (int i = 0; i < RACE_IDS.length; i++) {
+                        if (RACE_IDS[i] == mpGameChoice) idx = i;
+                    }
+                    mpGameChoice = RACE_IDS[(idx + 1) % RACE_IDS.length];
                     net.setGame(gameKey(mpGameChoice));
                     buzz(15);
                 } else if (buttonHit(ux, uy, 20, 28)) {
@@ -1212,7 +2200,7 @@ class ArcadeView extends View {
     }
 
     // ---------- input ----------
-    private float downUX, downUY, anchorUX, anchorUY;
+    private float downUX, downUY, anchorUX, anchorUY, lastUX, lastUY, menuMoved;
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
@@ -1220,18 +2208,43 @@ class ArcadeView extends View {
         float uy = (e.getY() - cy) / u;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downUX = anchorUX = ux;
-                downUY = anchorUY = uy;
-                onTapDown(ux, uy);
+                downUX = anchorUX = lastUX = ux;
+                downUY = anchorUY = lastUY = uy;
+                menuMoved = 0;
+                if (screen != MENU) onTapDown(ux, uy);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                onDrag(ux, uy);
+                if (screen == MENU) {
+                    float dy = uy - lastUY;
+                    menuMoved += Math.abs(dy);
+                    menuScroll = Math.max(0f, Math.min(menuMaxScroll(), menuScroll - dy));
+                } else {
+                    onDrag(ux, uy);
+                }
+                lastUX = ux;
+                lastUY = uy;
                 return true;
             case MotionEvent.ACTION_UP:
+                if (screen == MENU && menuMoved < 3.5f) menuTap(ux, uy);
+                return true;
             case MotionEvent.ACTION_CANCEL:
                 return true;
         }
         return super.onTouchEvent(e);
+    }
+
+    private void menuTap(float ux, float uy) {
+        for (int i = 0; i < GAME_NAMES.length; i++) {
+            float top = menuRowTop(i);
+            if (ux >= -36 && ux <= 36 && uy >= top - 0.9f && uy <= top + 12.2f
+                    && uy > -32f && uy < 38f) {
+                menuSel = i;
+                buzz(15);
+                if (GAME_IDS[i] == MP) openMultiplayer();
+                else startGame(GAME_IDS[i]);
+                return;
+            }
+        }
     }
 
     private void onTapDown(float ux, float uy) {
@@ -1245,17 +2258,7 @@ class ArcadeView extends View {
                 onMpTap(ux, uy);
                 break;
             case MENU:
-                for (int i = 0; i < GAME_NAMES.length; i++) {
-                    float top = menuRowTop(i);
-                    if (ux >= -36 && ux <= 36 && uy >= top - 0.9f && uy <= top + 12.2f) {
-                        menuSel = i;
-                        buzz(15);
-                        if (GAME_IDS[i] == MP) openMultiplayer();
-                        else startGame(GAME_IDS[i]);
-                        return;
-                    }
-                }
-                break;
+                break; // handled on touch-up so drags can scroll
             case FLAPPY:
                 if (inCountdown()) break;
                 if (state == OVER) {
@@ -1294,6 +2297,69 @@ class ArcadeView extends View {
                     spawnTarget();
                 }
                 break;
+            case G2048:
+                if (state == OVER && SystemClock.uptimeMillis() - overAt > 600) retryOrMp(G2048);
+                break;
+            case SIMON:
+                if (inCountdown()) break;
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(SIMON);
+                } else if (state == READY) {
+                    startSimonPlayback();
+                } else {
+                    simonTap(ux, uy);
+                }
+                break;
+            case WHACK:
+                if (inCountdown()) break;
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(WHACK);
+                } else if (state == READY) {
+                    state = PLAY;
+                } else {
+                    whackTap(ux, uy);
+                }
+                break;
+            case PONG:
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(PONG);
+                } else {
+                    pongPaddleX = clampPong(ux);
+                    if (state == READY) launchPong();
+                }
+                break;
+            case CATCH:
+                if (inCountdown()) break;
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(CATCH);
+                } else {
+                    basketX = clampBasket(ux);
+                    if (state == READY) state = PLAY;
+                }
+                break;
+            case MINES:
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(MINES);
+                } else {
+                    minesTap(ux, uy);
+                }
+                break;
+            case BLOCKS:
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(BLOCKS);
+                } else if (state == READY) {
+                    state = PLAY;
+                } else {
+                    rotateBlocks();
+                }
+                break;
+            case ASTEROIDS:
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(ASTEROIDS);
+                } else if (state == READY) {
+                    state = PLAY;
+                }
+                break;
         }
     }
 
@@ -1302,16 +2368,57 @@ class ArcadeView extends View {
     }
 
     private void onDrag(float ux, float uy) {
-        if (screen == BREAKOUT && state != OVER) {
-            paddleX = clampPaddle(ux);
-        } else if (screen == SNAKE && state != OVER) {
-            float dx = ux - anchorUX;
-            float dy = uy - anchorUY;
-            if (Math.hypot(dx, dy) > 7f) {
-                if (Math.abs(dx) > Math.abs(dy)) queueDir(dx > 0 ? 1 : -1, 0);
-                else queueDir(0, dy > 0 ? 1 : -1);
-                anchorUX = ux;
-                anchorUY = uy;
+        if (state == OVER) return;
+        switch (screen) {
+            case BREAKOUT:
+                paddleX = clampPaddle(ux);
+                break;
+            case PONG:
+                pongPaddleX = clampPong(ux);
+                break;
+            case CATCH:
+                basketX = clampBasket(ux);
+                break;
+            case ASTEROIDS:
+                shipX = Math.max(-40f, Math.min(40f, shipX + (ux - lastUX)));
+                shipY = Math.max(-38f, Math.min(42f, shipY + (uy - lastUY)));
+                break;
+            case SNAKE: {
+                float dx = ux - anchorUX;
+                float dy = uy - anchorUY;
+                if (Math.hypot(dx, dy) > 7f) {
+                    if (Math.abs(dx) > Math.abs(dy)) queueDir(dx > 0 ? 1 : -1, 0);
+                    else queueDir(0, dy > 0 ? 1 : -1);
+                    anchorUX = ux;
+                    anchorUY = uy;
+                }
+                break;
+            }
+            case G2048: {
+                if (inCountdown()) break;
+                float dx = ux - anchorUX;
+                float dy = uy - anchorUY;
+                if (Math.hypot(dx, dy) > 8f) {
+                    if (Math.abs(dx) > Math.abs(dy)) move2048(dx > 0 ? 1 : -1, 0);
+                    else move2048(0, dy > 0 ? 1 : -1);
+                    anchorUX = ux;
+                    anchorUY = uy;
+                }
+                break;
+            }
+            case BLOCKS: {
+                float dx = ux - anchorUX;
+                float dy = uy - anchorUY;
+                if (Math.abs(dx) > 6f && Math.abs(dx) > Math.abs(dy)) {
+                    moveBlocks(dx > 0 ? 1 : -1);
+                    anchorUX = ux;
+                    anchorUY = uy;
+                } else if (dy > 10f) {
+                    hardDropBlocks();
+                    anchorUX = ux;
+                    anchorUY = uy;
+                }
+                break;
             }
         }
     }
@@ -1325,7 +2432,17 @@ class ArcadeView extends View {
                 switch (screen) {
                     case MENU:
                         menuSel = (menuSel + (v > 0 ? 1 : GAME_NAMES.length - 1)) % GAME_NAMES.length;
+                        // keep selection visible
+                        float top = menuRowTop(menuSel);
+                        if (top < -30f) menuScroll = Math.max(0f, menuScroll + top + 30f);
+                        if (top > 24f) menuScroll = Math.min(menuMaxScroll(), menuScroll + top - 24f);
                         buzz(8);
+                        break;
+                    case PONG:
+                        pongPaddleX = clampPong(pongPaddleX + v * 5f);
+                        break;
+                    case CATCH:
+                        basketX = clampBasket(basketX + v * 5f);
                         break;
                     case SNAKE:
                         // crown turns the snake relative to its heading
