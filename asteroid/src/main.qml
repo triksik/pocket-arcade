@@ -1,5 +1,7 @@
 /*
- * Pocket Arcade for AsteroidOS — Flappy, Snake, Breakout, Tap Rush,
+ * Pocket Arcade for AsteroidOS — 12 mini-games (Flappy, Snake,
+ * Breakout, Tap Rush, 2048, Simon, Whack-a-Mole, Pong, Star Catch,
+ * Mines, Blocks, Asteroids; rules in ../../GAMES.md),
  * single-player and LAN multiplayer (up to 6 watches, Wear OS and
  * AsteroidOS mixed; protocol in ../../PROTOCOL.md).
  *
@@ -18,12 +20,15 @@
  * PageHeader text, ListItem title/iconName/clicked, IconButton
  * iconName/iconColor, FlatMesh centerColor/outerColor/animated,
  * Label text/color/font.pixelSize/elide/horizontalAlignment).
- * Menu icons are asteroid-icons-ion names verified in local files
- * (ios-happy-outline, ios-flame-outline, ios-disc-outline,
- * ios-checkmark-circle-outline, ios-add-circle-outline, ios-log-in,
+ * Menu icons are asteroid-icons-ion names verified against the
+ * local asteroid-icons-ion checkout (ios-people-outline,
+ * ios-happy-outline, ios-flame-outline, ios-disc-outline,
+ * ios-checkmark-circle-outline, ios-grid-outline,
+ * ios-color-palette-outline, ios-paw-outline, ios-circle-outline,
+ * ios-star-outline, ios-flag-outline, ios-apps-outline,
+ * ios-planet-outline, ios-add-circle-outline, ios-log-in,
  * ios-wifi-outline, ios-person-outline, ios-arrow-back,
- * ios-close-circle-outline, ios-star-outline); no game-controller
- * icon exists in the local set, so the desktop icon is a star.
+ * ios-close-circle-outline).
  *
  * Geometry inside the round bezel (unit space, radius 50):
  *  - back button centre (-30,-30) r6  -> 42.4+6 = 48.4 < 50
@@ -34,6 +39,11 @@
  *    moved in here, same for the back button and snake hint)
  *  - tap-rush timer ring r46 + stroke 0.9 = 46.9 < 50;
  *    targets centre within 34 of origin + r9 = 43 < 50
+ *  - 2048 board corner (-32,-28) 42.5, bottom (32,36) 48.2 < 50
+ *  - simon pads corner (-31.5,-28) 42.1, bottom (31.5,35) 47.1
+ *  - whack/mines grids corner (-31.5,-26) 40.9, bottom 48.6
+ *  - mines flag button x[-13,13] y[39,47] corner 48.7 < 50
+ *  - blocks well corner (-25,-38) 45.5, bottom (25,42) 48.9
  * Game fields themselves (snake board, breakout paddle travel,
  * flappy ground) run to the bezel like the Wear OS version;
  * their corners are background, not UI.
@@ -54,11 +64,25 @@ Application {
 
     readonly property bool round: DeviceSpecs.hasRoundScreen
     readonly property var games: [
-        { id: "flappy",   name: "Flappy",   icon: "ios-happy-outline" },
-        { id: "snake",    name: "Snake",    icon: "ios-flame-outline" },
-        { id: "breakout", name: "Breakout", icon: "ios-disc-outline" },
-        { id: "tap",      name: "Tap Rush", icon: "ios-checkmark-circle-outline" }
+        { id: "flappy",   name: "Flappy",       icon: "ios-happy-outline" },
+        { id: "snake",    name: "Snake",        icon: "ios-flame-outline" },
+        { id: "breakout", name: "Breakout",     icon: "ios-disc-outline" },
+        { id: "tap",      name: "Tap Rush",     icon: "ios-checkmark-circle-outline" },
+        { id: "2048",     name: "2048",         icon: "ios-grid-outline" },
+        { id: "simon",    name: "Simon",        icon: "ios-color-palette-outline" },
+        { id: "whack",    name: "Whack-a-Mole", icon: "ios-paw-outline" },
+        { id: "pong",     name: "Pong",         icon: "ios-circle-outline" },
+        { id: "catch",    name: "Star Catch",   icon: "ios-star-outline" },
+        { id: "mines",    name: "Mines",        icon: "ios-flag-outline" },
+        { id: "blocks",   name: "Blocks",       icon: "ios-apps-outline" },
+        { id: "asteroids", name: "Asteroids",   icon: "ios-planet-outline" }
     ]
+    // Games that can be hosted as a multiplayer race (GAMES.md).
+    readonly property var raceGames: [
+        "flappy", "snake", "breakout", "tap",
+        "2048", "simon", "whack", "catch"
+    ]
+    function isRaceGame(game) { return raceGames.indexOf(game) >= 0 }
     // Slot colours 0-5 (slot decides colour, per PROTOCOL.md).
     readonly property var slotColors: ["#FFD54F", "#EF5350", "#42A5F5",
                                        "#66BB6A", "#AB47BC", "#FF9800"]
@@ -69,20 +93,44 @@ Application {
         property int bestSnake: 0
         property int bestBreakout: 0
         property int bestTap: 0
+        property int best2048: 0
+        property int bestSimon: 0
+        property int bestWhack: 0
+        property int bestPong: 0
+        property int bestCatch: 0
+        property int bestMines: 0
+        property int bestBlocks: 0
+        property int bestAsteroids: 0
     }
 
     function bestFor(game) {
         if (game === "flappy") return store.bestFlappy
         if (game === "snake") return store.bestSnake
         if (game === "breakout") return store.bestBreakout
-        return store.bestTap
+        if (game === "tap") return store.bestTap
+        if (game === "2048") return store.best2048
+        if (game === "simon") return store.bestSimon
+        if (game === "whack") return store.bestWhack
+        if (game === "pong") return store.bestPong
+        if (game === "catch") return store.bestCatch
+        if (game === "mines") return store.bestMines
+        if (game === "blocks") return store.bestBlocks
+        return store.bestAsteroids
     }
     function saveBest(game, value) {
         if (value <= bestFor(game)) return
         if (game === "flappy") store.bestFlappy = value
         else if (game === "snake") store.bestSnake = value
         else if (game === "breakout") store.bestBreakout = value
-        else store.bestTap = value
+        else if (game === "tap") store.bestTap = value
+        else if (game === "2048") store.best2048 = value
+        else if (game === "simon") store.bestSimon = value
+        else if (game === "whack") store.bestWhack = value
+        else if (game === "pong") store.bestPong = value
+        else if (game === "catch") store.bestCatch = value
+        else if (game === "mines") store.bestMines = value
+        else if (game === "blocks") store.bestBlocks = value
+        else store.bestAsteroids = value
     }
     function gameName(game) {
         for (var i = 0; i < games.length; i++)
@@ -592,6 +640,7 @@ Application {
         state = "play"
         if (currentGame === "flappy") birdVel = -62
         else if (currentGame === "breakout") launchBall()
+        else if (currentGame === "simon") simonNextRound()
     }
 
     function localFinished() {
@@ -698,25 +747,18 @@ Application {
     property double overAt: 0
     property real timeSec: 0
 
-    // Shared RNG sequence, pre-generated at race/game start so
-    // consumption order cannot drift (PROTOCOL.md). LCG:
-    // state = state*1664525 + 1013904223 (uint32), float from top bits.
-    property var seq: []
-    property int seqIdx: 0
+    // Shared RNG (PROTOCOL.md / GAMES.md): LCG
+    // state = state*1664525 + 1013904223 (uint32), float from top
+    // bits. Generated on demand from the seed; every game consumes
+    // from the start in its documented order, identically on both
+    // platforms, so races stay in sync without exchanging inputs.
+    property double rngState: 1
     function makeSeq(seed) {
-        var s = (seed >>> 0) || 1
-        var out = []
-        for (var i = 0; i < 512; i++) {
-            s = (Math.imul(s, 1664525) + 1013904223) >>> 0
-            out.push((s >>> 8) / 16777216.0)
-        }
-        seq = out
-        seqIdx = 0
+        rngState = (seed >>> 0) || 1
     }
     function nextFloat() {
-        var v = seq[seqIdx % seq.length]
-        seqIdx++
-        return v
+        rngState = (Math.imul(rngState, 1664525) + 1013904223) >>> 0
+        return (rngState >>> 8) / 16777216.0
     }
 
     function startSingle(game) {
@@ -734,7 +776,15 @@ Application {
         if (currentGame === "flappy") resetFlappy()
         else if (currentGame === "snake") resetSnake()
         else if (currentGame === "breakout") resetBreakout()
-        else resetTap()
+        else if (currentGame === "tap") resetTap()
+        else if (currentGame === "2048") reset2048()
+        else if (currentGame === "simon") resetSimon()
+        else if (currentGame === "whack") resetWhack()
+        else if (currentGame === "pong") resetPong()
+        else if (currentGame === "catch") resetCatch()
+        else if (currentGame === "mines") resetMines()
+        else if (currentGame === "blocks") resetBlocks()
+        else resetAsteroids()
     }
 
     function gameOver() {
@@ -756,7 +806,15 @@ Application {
         if (currentGame === "flappy") updateFlappy(dt)
         else if (currentGame === "snake") updateSnake(dt)
         else if (currentGame === "breakout") updateBreakout(dt)
-        else updateTap(dt)
+        else if (currentGame === "tap") updateTap(dt)
+        else if (currentGame === "2048") update2048(dt)
+        else if (currentGame === "simon") updateSimon(dt)
+        else if (currentGame === "whack") updateWhack(dt)
+        else if (currentGame === "pong") updatePong(dt)
+        else if (currentGame === "catch") updateCatch(dt)
+        else if (currentGame === "blocks") updateBlocks(dt)
+        else if (currentGame === "asteroids") updateAsteroids(dt)
+        // mines is turn-based: no update
     }
 
     function circleRect(cxu, cyu, r, left, top, right, bottom) {
@@ -1051,9 +1109,729 @@ Application {
         }
     }
 
+    // ---------- 2048 ----------
+    // Board 4x4, cell 16, origin (-32,-28): corner dist 48.2 < 50.
+    property var grid2048: []
+    property real time2048: 90
+    readonly property real g2048Left: -32
+    readonly property real g2048Top: -28
+    readonly property real g2048Cell: 16
+
+    function reset2048() {
+        grid2048 = [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+        time2048 = 90
+        spawn2048()
+        spawn2048()
+    }
+    function spawn2048() {
+        // Seeding order (GAMES.md): cell float, then value float.
+        var empty = []
+        for (var i = 0; i < 16; i++)
+            if (grid2048[i] === 0) empty.push(i)
+        if (empty.length === 0) return
+        var idx = empty[Math.floor(nextFloat() * empty.length)
+                        % empty.length]
+        grid2048[idx] = nextFloat() < 0.9 ? 2 : 4
+    }
+    function slideLine(line) {
+        // Returns {line, gained} after slide+merge (merge once).
+        var vals = []
+        var i
+        for (i = 0; i < 4; i++)
+            if (line[i] !== 0) vals.push(line[i])
+        var out = []
+        var gained = 0
+        for (i = 0; i < vals.length; i++) {
+            if (i + 1 < vals.length && vals[i] === vals[i + 1]) {
+                out.push(vals[i] * 2)
+                gained += vals[i] * 2
+                i++
+            } else {
+                out.push(vals[i])
+            }
+        }
+        while (out.length < 4) out.push(0)
+        return { line: out, gained: gained }
+    }
+    function move2048(dx, dy) {
+        if (state !== "play") return
+        var changed = false
+        var gained = 0
+        var next = grid2048.slice()
+        for (var n = 0; n < 4; n++) {
+            var line = []
+            var coords = []
+            for (var k = 0; k < 4; k++) {
+                var x, y
+                if (dx === -1)      { x = k;     y = n }
+                else if (dx === 1)  { x = 3 - k; y = n }
+                else if (dy === -1) { x = n;     y = k }
+                else                { x = n;     y = 3 - k }
+                coords.push(y * 4 + x)
+                line.push(grid2048[y * 4 + x])
+            }
+            var res = slideLine(line)
+            gained += res.gained
+            for (var m = 0; m < 4; m++) {
+                if (next[coords[m]] !== res.line[m]) changed = true
+                next[coords[m]] = res.line[m]
+            }
+        }
+        if (!changed) return
+        grid2048 = next
+        score += gained
+        spawn2048()
+        if (!canMove2048()) gameOver()
+    }
+    function canMove2048() {
+        for (var y = 0; y < 4; y++)
+            for (var x = 0; x < 4; x++) {
+                var v = grid2048[y * 4 + x]
+                if (v === 0) return true
+                if (x < 3 && grid2048[y * 4 + x + 1] === v) return true
+                if (y < 3 && grid2048[(y + 1) * 4 + x] === v) return true
+            }
+        return false
+    }
+    function update2048(dt) {
+        if (state !== "play" || mode !== "multi") return
+        time2048 -= dt
+        if (time2048 <= 0) {
+            time2048 = 0
+            gameOver()
+        }
+    }
+
+    // ---------- Simon ----------
+    // Pads 2x2, 30x30 + 3 gap, origin (-31.5,-28): corner 47 < 50.
+    property var simonSeq: []
+    property int simonInput: 0
+    property string simonPhase: "idle"  // show | input | pause
+    property int simonShowIdx: 0
+    property real simonTimer: 0
+    property int simonFlash: -1
+    property real simonFlashTimer: 0
+    readonly property var simonColors: ["#66BB6A", "#EF5350",
+                                        "#FFCA28", "#42A5F5"]
+
+    function resetSimon() {
+        simonSeq = []
+        simonInput = 0
+        simonPhase = "idle"
+        simonFlash = -1
+        simonTimer = 0
+    }
+    function simonNextRound() {
+        // Seeding order: one float per sequence step.
+        simonSeq.push(Math.floor(nextFloat() * 4) % 4)
+        simonInput = 0
+        simonPhase = "show"
+        simonShowIdx = 0
+        simonTimer = 0.45
+        simonFlash = -1
+    }
+    function updateSimon(dt) {
+        if (state !== "play") return
+        if (simonFlashTimer > 0) {
+            simonFlashTimer -= dt
+            if (simonFlashTimer <= 0 && simonPhase !== "show")
+                simonFlash = -1
+        }
+        if (simonPhase === "show") {
+            simonTimer -= dt
+            if (simonTimer <= 0) {
+                if (simonShowIdx < simonSeq.length) {
+                    simonFlash = simonSeq[simonShowIdx]
+                    simonShowIdx++
+                    simonTimer = 0.55
+                } else {
+                    simonFlash = -1
+                    simonPhase = "input"
+                    simonInput = 0
+                }
+            } else if (simonTimer < 0.2) {
+                simonFlash = -1
+            }
+        } else if (simonPhase === "pause") {
+            simonTimer -= dt
+            if (simonTimer <= 0) simonNextRound()
+        }
+    }
+    function simonTap(pad) {
+        if (state !== "play" || simonPhase !== "input") return
+        simonFlash = pad
+        simonFlashTimer = 0.3
+        if (pad !== simonSeq[simonInput]) {
+            gameOver()
+            return
+        }
+        simonInput++
+        if (simonInput >= simonSeq.length) {
+            score = simonSeq.length
+            simonPhase = "pause"
+            simonTimer = 0.7
+        }
+    }
+    function simonPadAt(ux, uy) {
+        // Returns pad 0..3 or -1. Pads: x[-31.5,-1.5]/[1.5,31.5],
+        // y[-28,2]/[5,35].
+        var col = ux < -1.5 ? 0 : (ux > 1.5 ? 1 : -1)
+        var row = uy < 2 ? 0 : (uy > 5 ? 1 : -1)
+        if (col < 0 || row < 0) return -1
+        if (ux < -31.5 || ux > 31.5 || uy < -28 || uy > 35) return -1
+        return row * 2 + col
+    }
+
+    // ---------- Whack-a-Mole ----------
+    // Holes 3x3, cell 21, origin (-31.5,-26): corner 48.6 < 50.
+    property int moleHole: -1
+    property bool moleUp: false
+    property real moleTimer: 0
+    property real whackTimeLeft: 30
+
+    function resetWhack() {
+        whackTimeLeft = 30
+        spawnMole()
+    }
+    function moleWindow() {
+        var elapsed = 30 - whackTimeLeft
+        return Math.max(0.45, 0.9 - 0.45 * elapsed / 30)
+    }
+    function spawnMole() {
+        // Seeding order: one float per mole.
+        moleHole = Math.floor(nextFloat() * 9) % 9
+        moleUp = true
+        moleTimer = moleWindow()
+    }
+    function updateWhack(dt) {
+        if (state !== "play") return
+        whackTimeLeft -= dt
+        if (whackTimeLeft <= 0) {
+            whackTimeLeft = 0
+            moleUp = false
+            gameOver()
+            return
+        }
+        moleTimer -= dt
+        if (moleTimer <= 0) {
+            if (moleUp) {
+                moleUp = false
+                moleTimer = 0.12
+            } else {
+                spawnMole()
+            }
+        }
+    }
+    function whackTap(ux, uy) {
+        if (state !== "play" || !moleUp) return
+        var col = Math.floor((ux + 31.5) / 21)
+        var row = Math.floor((uy + 26) / 21)
+        if (col < 0 || col > 2 || row < 0 || row > 2) return
+        if (row * 3 + col === moleHole) {
+            score++
+            moleUp = false
+            moleTimer = 0.12
+        }
+    }
+
+    // ---------- Pong (single-player vs AI) ----------
+    property real pongPlayerX: 0
+    property real pongAiX: 0
+    property real pongBallX: 0
+    property real pongBallY: 0
+    property real pongVX: 0
+    property real pongVY: 0
+    property int pongAiGoals: 0
+    property real pongServeTimer: 0
+    readonly property real pongPaddleY: 40
+    readonly property real pongPaddleW: 24
+
+    function resetPong() {
+        pongPlayerX = 0
+        pongAiX = 0
+        pongAiGoals = 0
+        servePong(1)
+    }
+    function servePong(dir) {
+        pongBallX = 0
+        pongBallY = 0
+        var angle = (nextFloat() - 0.5) * 0.9
+        var speed = 52
+        pongVX = Math.sin(angle) * speed
+        pongVY = Math.cos(angle) * speed * dir
+        pongServeTimer = 0.8
+    }
+    function clampPong(ux) {
+        return Math.max(-26, Math.min(26, ux))
+    }
+    function updatePong(dt) {
+        if (state !== "play") return
+        // AI: track ball with capped speed + wobble error.
+        var aiTarget = pongBallX + Math.sin(timeSec * 1.7) * 6
+        var aiSpeed = Math.min(58, 40 + score * 3)
+        var dx = aiTarget - pongAiX
+        var step = Math.max(-aiSpeed * dt, Math.min(aiSpeed * dt, dx))
+        pongAiX = clampPong(pongAiX + step)
+        if (pongServeTimer > 0) {
+            pongServeTimer -= dt
+            return
+        }
+        var steps = 4
+        var sdt = dt / steps
+        for (var s = 0; s < steps && state === "play"; s++) {
+            pongBallX += pongVX * sdt
+            pongBallY += pongVY * sdt
+            if (pongBallX < -36) { pongBallX = -36; pongVX = Math.abs(pongVX) }
+            if (pongBallX > 36) { pongBallX = 36; pongVX = -Math.abs(pongVX) }
+            // player paddle (bottom)
+            if (pongVY > 0 && pongBallY >= pongPaddleY - 2
+                    && pongBallY < pongPaddleY + 2
+                    && Math.abs(pongBallX - pongPlayerX) <= pongPaddleW / 2 + 2) {
+                pongBounce(pongPlayerX, -1)
+            }
+            // AI paddle (top)
+            if (pongVY < 0 && pongBallY <= -pongPaddleY + 2
+                    && pongBallY > -pongPaddleY - 2
+                    && Math.abs(pongBallX - pongAiX) <= pongPaddleW / 2 + 2) {
+                pongBounce(pongAiX, 1)
+            }
+            if (pongBallY > 48) {
+                pongAiGoals++
+                if (pongAiGoals >= 5) { gameOver(); return }
+                servePong(-1)
+                return
+            }
+            if (pongBallY < -48) {
+                score++
+                if (score >= 5) { gameOver(); return }
+                servePong(1)
+                return
+            }
+        }
+    }
+    function pongBounce(paddleX, dir) {
+        var offset = (pongBallX - paddleX) / (pongPaddleW / 2)
+        var speed = Math.min(95,
+            Math.sqrt(pongVX * pongVX + pongVY * pongVY) * 1.06)
+        var angle = offset * 1.0
+        pongVX = Math.sin(angle) * speed
+        pongVY = Math.cos(angle) * speed * dir
+        pongBallY = dir < 0 ? pongPaddleY - 2.1 : -pongPaddleY + 2.1
+    }
+
+    // ---------- Star Catch ----------
+    property real basketX: 0
+    property var drops: []              // {x,y,vy,bomb}
+    property real catchTimeLeft: 45
+    property real catchSpawnTimer: 0
+    property real catchStun: 0
+    readonly property real basketY: 40
+
+    function resetCatch() {
+        basketX = 0
+        drops = []
+        catchTimeLeft = 45
+        catchSpawnTimer = 0.3
+        catchStun = 0
+    }
+    function spawnDrop() {
+        // Seeding order (GAMES.md): x float, then kind float.
+        var x = -36 + nextFloat() * 72
+        var bomb = nextFloat() < 0.22
+        var elapsed = 45 - catchTimeLeft
+        drops.push({ x: x, y: -48, vy: 34 + elapsed * 0.55, bomb: bomb })
+    }
+    function updateCatch(dt) {
+        if (state !== "play") return
+        catchTimeLeft -= dt
+        if (catchTimeLeft <= 0) {
+            catchTimeLeft = 0
+            gameOver()
+            return
+        }
+        if (catchStun > 0) catchStun -= dt
+        catchSpawnTimer -= dt
+        if (catchSpawnTimer <= 0) {
+            spawnDrop()
+            var elapsed = 45 - catchTimeLeft
+            catchSpawnTimer = Math.max(0.42, 0.95 - elapsed * 0.012)
+        }
+        var kept = []
+        for (var i = 0; i < drops.length; i++) {
+            var d = drops[i]
+            d.y += d.vy * dt
+            if (d.y >= basketY - 2 && d.y <= basketY + 4
+                    && Math.abs(d.x - basketX) <= 12) {
+                if (d.bomb) {
+                    score -= 3
+                    catchStun = 0.45
+                } else {
+                    score++
+                }
+                continue
+            }
+            if (d.y > 52) continue
+            kept.push(d)
+        }
+        drops = kept
+    }
+
+    // ---------- Mines (single-player) ----------
+    // Board 7x7, cell 9, origin (-31.5,-26): corner 48.6 < 50.
+    // Flag toggle button x[-13,13] y[39,47]: corner 48.7 < 50.
+    property var mineGrid: []           // {mine,revealed,flagged,count}
+    property bool minesPlaced: false
+    property bool flagMode: false
+    property int minesRevealed: 0
+    property bool minesWon: false
+    readonly property int minesN: 7
+    readonly property int minesCount: 8
+
+    function resetMines() {
+        mineGrid = []
+        for (var i = 0; i < minesN * minesN; i++)
+            mineGrid.push({ mine: false, revealed: false,
+                            flagged: false, count: 0 })
+        minesPlaced = false
+        flagMode = false
+        minesRevealed = 0
+        minesWon = false
+    }
+    function minesNeighbours(idx) {
+        var x = idx % minesN, y = Math.floor(idx / minesN)
+        var out = []
+        for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue
+                var nx = x + dx, ny = y + dy
+                if (nx >= 0 && nx < minesN && ny >= 0 && ny < minesN)
+                    out.push(ny * minesN + nx)
+            }
+        return out
+    }
+    function placeMines(safeIdx) {
+        // First tap always safe: exclude it and its neighbours.
+        var excluded = {}
+        excluded[safeIdx] = true
+        var nb = minesNeighbours(safeIdx)
+        for (var i = 0; i < nb.length; i++) excluded[nb[i]] = true
+        var candidates = []
+        for (var j = 0; j < minesN * minesN; j++)
+            if (!excluded[j]) candidates.push(j)
+        for (var m = 0; m < minesCount; m++) {
+            var pick = Math.floor(nextFloat() * candidates.length)
+                       % candidates.length
+            mineGrid[candidates[pick]].mine = true
+            candidates.splice(pick, 1)
+        }
+        for (var k = 0; k < minesN * minesN; k++) {
+            var nbs = minesNeighbours(k)
+            var c = 0
+            for (var t = 0; t < nbs.length; t++)
+                if (mineGrid[nbs[t]].mine) c++
+            mineGrid[k].count = c
+        }
+        minesPlaced = true
+    }
+    function revealMine(idx) {
+        var stack = [idx]
+        while (stack.length > 0) {
+            var cur = stack.pop()
+            var cell = mineGrid[cur]
+            if (cell.revealed || cell.flagged) continue
+            cell.revealed = true
+            minesRevealed++
+            if (cell.count === 0 && !cell.mine) {
+                var nbs = minesNeighbours(cur)
+                for (var i = 0; i < nbs.length; i++)
+                    if (!mineGrid[nbs[i]].revealed) stack.push(nbs[i])
+            }
+        }
+        score = minesRevealed
+    }
+    function minesTap(ux, uy) {
+        if (state === "over") return
+        // Flag-mode toggle button.
+        if (ux >= -13 && ux <= 13 && uy >= 39 && uy <= 47) {
+            flagMode = !flagMode
+            return
+        }
+        var col = Math.floor((ux + 31.5) / 9)
+        var row = Math.floor((uy + 26) / 9)
+        if (col < 0 || col >= minesN || row < 0 || row >= minesN) return
+        var idx = row * minesN + col
+        var cell = mineGrid[idx]
+        if (flagMode) {
+            if (!cell.revealed) cell.flagged = !cell.flagged
+            return
+        }
+        if (cell.flagged || cell.revealed) return
+        if (state === "ready") state = "play"
+        if (!minesPlaced) placeMines(idx)
+        if (cell.mine) {
+            for (var i = 0; i < mineGrid.length; i++)
+                if (mineGrid[i].mine) mineGrid[i].revealed = true
+            gameOver()
+            return
+        }
+        revealMine(idx)
+        if (minesRevealed >= minesN * minesN - minesCount) {
+            minesWon = true
+            score = minesRevealed + 50
+            gameOver()
+        }
+    }
+
+    // ---------- Blocks (single-player) ----------
+    // Well 10x16, cell 5, origin (-25,-38): corner 48.9 < 50.
+    property var well: []               // 160 cells, 0 empty else type+1
+    property var piece: null            // {type,rot,x,y}
+    property int nextPieceType: 0
+    property real blocksTimer: 0
+    property int blocksLines: 0
+    readonly property var tetrominoes: [
+        [[0,0],[1,0],[2,0],[3,0]],          // I
+        [[0,0],[1,0],[0,1],[1,1]],          // O
+        [[0,0],[1,0],[2,0],[1,1]],          // T
+        [[1,0],[2,0],[0,1],[1,1]],          // S
+        [[0,0],[1,0],[1,1],[2,1]],          // Z
+        [[0,0],[0,1],[1,1],[2,1]],          // J
+        [[2,0],[0,1],[1,1],[2,1]]           // L
+    ]
+    readonly property var blockColors: ["#42A5F5", "#FFCA28", "#AB47BC",
+                                        "#66BB6A", "#EF5350", "#5C6BC0",
+                                        "#FF9800"]
+
+    function resetBlocks() {
+        well = []
+        for (var i = 0; i < 160; i++) well.push(0)
+        blocksLines = 0
+        blocksTimer = 0
+        nextPieceType = Math.floor(nextFloat() * 7) % 7
+        spawnPiece()
+    }
+    function pieceCells(type, rot, px, py) {
+        var cells = []
+        var base = tetrominoes[type]
+        for (var i = 0; i < 4; i++) {
+            var x = base[i][0], y = base[i][1]
+            for (var r = 0; r < rot; r++) {
+                var nx = 2 - y, ny = x
+                // O piece rotates in place; others around a 3-wide box
+                if (type === 1) { nx = x; ny = y }
+                else if (type === 0) { nx = y; ny = x }
+                x = nx; y = ny
+            }
+            cells.push({ x: px + x, y: py + y })
+        }
+        return cells
+    }
+    function pieceCollides(type, rot, px, py) {
+        var cells = pieceCells(type, rot, px, py)
+        for (var i = 0; i < 4; i++) {
+            var c = cells[i]
+            if (c.x < 0 || c.x >= 10 || c.y >= 16) return true
+            if (c.y >= 0 && well[c.y * 10 + c.x] !== 0) return true
+        }
+        return false
+    }
+    function spawnPiece() {
+        var type = nextPieceType
+        nextPieceType = Math.floor(nextFloat() * 7) % 7
+        piece = { type: type, rot: 0, x: 3, y: -1 }
+        blocksTimer = 0
+        if (pieceCollides(type, 0, 3, -1)
+                || pieceCollides(type, 0, 3, 0)) {
+            // Try one row up before declaring game over.
+            piece.y = -2
+            if (pieceCollides(type, 0, 3, -2)) gameOver()
+        }
+    }
+    function blocksLevel() {
+        return Math.floor(blocksLines / 5) + 1
+    }
+    function lockPiece() {
+        var cells = pieceCells(piece.type, piece.rot, piece.x, piece.y)
+        for (var i = 0; i < 4; i++) {
+            var c = cells[i]
+            if (c.y < 0) { gameOver(); return }
+            well[c.y * 10 + c.x] = piece.type + 1
+        }
+        // Clear full lines.
+        var cleared = 0
+        var kept = []
+        for (var y = 0; y < 16; y++) {
+            var full = true
+            for (var x = 0; x < 10; x++)
+                if (well[y * 10 + x] === 0) full = false
+            if (full) cleared++
+            else kept.push(y)
+        }
+        if (cleared > 0) {
+            var table = [0, 100, 300, 500, 800]
+            score += table[cleared]
+            blocksLines += cleared
+            var next = []
+            for (var e = 0; e < cleared * 10; e++) next.push(0)
+            for (var r = 0; r < kept.length; r++)
+                for (var cx = 0; cx < 10; cx++)
+                    next.push(well[kept[r] * 10 + cx])
+            well = next
+        }
+        spawnPiece()
+    }
+    function movePiece(dx) {
+        if (state !== "play" || !piece) return
+        if (!pieceCollides(piece.type, piece.rot, piece.x + dx, piece.y))
+            piece.x += dx
+    }
+    function rotatePiece() {
+        if (state !== "play" || !piece) return
+        var rot = (piece.rot + 1) % 4
+        var kicks = [0, -1, 1, -2, 2]
+        for (var i = 0; i < kicks.length; i++) {
+            if (!pieceCollides(piece.type, rot,
+                               piece.x + kicks[i], piece.y)) {
+                piece.x += kicks[i]
+                piece.rot = rot
+                return
+            }
+        }
+    }
+    function hardDrop() {
+        if (state !== "play" || !piece) return
+        var rows = 0
+        while (!pieceCollides(piece.type, piece.rot,
+                              piece.x, piece.y + 1)) {
+            piece.y++
+            rows++
+        }
+        score += rows
+        lockPiece()
+    }
+    function updateBlocks(dt) {
+        if (state !== "play" || !piece) return
+        blocksTimer += dt
+        var interval = Math.max(0.12, 0.8 - (blocksLevel() - 1) * 0.09)
+        while (blocksTimer >= interval && state === "play") {
+            blocksTimer -= interval
+            if (!pieceCollides(piece.type, piece.rot,
+                               piece.x, piece.y + 1))
+                piece.y++
+            else
+                lockPiece()
+        }
+    }
+
+    // ---------- Asteroids (single-player) ----------
+    property real shipX: 0
+    property real shipY: 30
+    property var bullets: []            // {x,y}
+    property var rocks: []              // {x,y,vx,vy,r,big,seed}
+    property int astroLives: 3
+    property real astroInvuln: 0
+    property real astroFireTimer: 0
+    property real astroSpawnTimer: 0
+    property real astroElapsed: 0
+
+    function resetAsteroids() {
+        shipX = 0
+        shipY = 30
+        bullets = []
+        rocks = []
+        astroLives = 3
+        astroInvuln = 0
+        astroFireTimer = 0
+        astroSpawnTimer = 1.2
+        astroElapsed = 0
+        spawnRock()
+        spawnRock()
+        spawnRock()
+    }
+    function spawnRock() {
+        rocks.push({
+            x: -36 + nextFloat() * 72, y: -50,
+            vx: (nextFloat() - 0.5) * 16,
+            vy: 11 + nextFloat() * 9 + astroElapsed * 0.08,
+            r: 6, big: true, seed: nextFloat() * 10
+        })
+    }
+    function updateAsteroids(dt) {
+        if (state !== "play") return
+        astroElapsed += dt
+        if (astroInvuln > 0) astroInvuln -= dt
+        astroFireTimer -= dt
+        if (astroFireTimer <= 0) {
+            astroFireTimer = 0.28
+            bullets.push({ x: shipX, y: shipY - 5 })
+        }
+        astroSpawnTimer -= dt
+        if (astroSpawnTimer <= 0) {
+            astroSpawnTimer = Math.max(0.9, 2.2 - astroElapsed * 0.02)
+            spawnRock()
+        }
+        var keptBullets = []
+        for (var bi = 0; bi < bullets.length; bi++) {
+            var b = bullets[bi]
+            b.y -= 88 * dt
+            if (b.y > -54) keptBullets.push(b)
+        }
+        bullets = keptBullets
+        var keptRocks = []
+        for (var ri = 0; ri < rocks.length; ri++) {
+            var rock = rocks[ri]
+            rock.x += rock.vx * dt
+            rock.y += rock.vy * dt
+            if (rock.x < -50) rock.x = 50
+            if (rock.x > 50) rock.x = -50
+            if (rock.y > 56) continue
+            // bullet hits
+            var hit = false
+            for (var bj = 0; bj < bullets.length; bj++) {
+                var bullet = bullets[bj]
+                var bdx = bullet.x - rock.x, bdy = bullet.y - rock.y
+                if (bdx * bdx + bdy * bdy < rock.r * rock.r) {
+                    bullets.splice(bj, 1)
+                    hit = true
+                    break
+                }
+            }
+            if (hit) {
+                score += rock.big ? 10 : 20
+                if (rock.big) {
+                    keptRocks.push({ x: rock.x - 3, y: rock.y,
+                        vx: rock.vx - 13, vy: rock.vy + 5,
+                        r: 3.4, big: false, seed: rock.seed + 1 })
+                    keptRocks.push({ x: rock.x + 3, y: rock.y,
+                        vx: rock.vx + 13, vy: rock.vy + 5,
+                        r: 3.4, big: false, seed: rock.seed + 2 })
+                }
+                continue
+            }
+            // ship hit
+            var sdx = shipX - rock.x, sdy = shipY - rock.y
+            var rr2 = rock.r + 3.4
+            if (astroInvuln <= 0 && sdx * sdx + sdy * sdy < rr2 * rr2) {
+                astroLives--
+                astroInvuln = 2
+                if (astroLives <= 0) {
+                    gameOver()
+                    return
+                }
+                continue
+            }
+            keptRocks.push(rock)
+        }
+        rocks = keptRocks
+    }
+
     // ---------- game input ----------
     property real anchorUX: 0
     property real anchorUY: 0
+    property real pressUX: 0
+    property real pressUY: 0
+    property bool pressMoved: false
+    property bool pressActed: false
 
     function gameTap(ux, uy) {
         // Back button wins over everything in-game.
@@ -1076,7 +1854,7 @@ Application {
                 paddleX = clampPaddle(ux)
                 if (state === "ready") launchBall()
             }
-        } else { // tap
+        } else if (currentGame === "tap") {
             if (state === "over") retrySingle()
             else if (state === "ready") state = "play"
             else if (Math.sqrt((ux - targetX) * (ux - targetX)
@@ -1085,7 +1863,51 @@ Application {
                 score++
                 spawnTarget()
             }
+        } else if (currentGame === "2048") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+            // moves are swipes, handled in gameDrag
+        } else if (currentGame === "simon") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") {
+                state = "play"
+                simonNextRound()
+            } else {
+                var pad = simonPadAt(ux, uy)
+                if (pad >= 0) simonTap(pad)
+            }
+        } else if (currentGame === "whack") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+            else whackTap(ux, uy)
+        } else if (currentGame === "pong") {
+            if (state === "over") retrySingle()
+            else {
+                pongPlayerX = clampPong(ux)
+                if (state === "ready") state = "play"
+            }
+        } else if (currentGame === "catch") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+        } else if (currentGame === "mines") {
+            if (state === "over") retrySingle()
+            else minesTap(ux, uy)
+        } else if (currentGame === "blocks") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") {
+                state = "play"
+                pressActed = true // don't rotate on this tap's release
+            }
+            // rotate happens on release if it wasn't a swipe
+        } else if (currentGame === "asteroids") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
         }
+    }
+    function gameRelease(ux, uy) {
+        if (phase !== "racing" || state !== "play") return
+        if (currentGame === "blocks" && !pressMoved && !pressActed)
+            rotatePiece()
     }
     function retrySingle() {
         if (mode !== "single") return
@@ -1096,6 +1918,39 @@ Application {
         if ((phase !== "racing" && phase !== "countdown") || state === "over") return
         if (currentGame === "breakout") {
             paddleX = clampPaddle(ux)
+        } else if (currentGame === "pong") {
+            pongPlayerX = clampPong(ux)
+        } else if (currentGame === "catch") {
+            if (catchStun <= 0)
+                basketX = Math.max(-36, Math.min(36, ux))
+        } else if (currentGame === "asteroids") {
+            // Relative drag: ship follows finger movement.
+            shipX = Math.max(-40, Math.min(40, shipX + ux - anchorUX))
+            shipY = Math.max(-24, Math.min(44, shipY + uy - anchorUY))
+            anchorUX = ux
+            anchorUY = uy
+        } else if (currentGame === "2048") {
+            if (state !== "play" || pressActed) return
+            var ddx = ux - pressUX, ddy = uy - pressUY
+            if (Math.sqrt(ddx * ddx + ddy * ddy) > 8) {
+                pressActed = true
+                if (Math.abs(ddx) > Math.abs(ddy))
+                    move2048(ddx > 0 ? 1 : -1, 0)
+                else
+                    move2048(0, ddy > 0 ? 1 : -1)
+            }
+        } else if (currentGame === "blocks") {
+            if (state !== "play") return
+            var bdx = ux - anchorUX, bdy = uy - anchorUY
+            if (bdy > 12 && Math.abs(bdy) > Math.abs(bdx)
+                    && !pressActed) {
+                pressActed = true
+                hardDrop()
+            } else if (Math.abs(bdx) > 6) {
+                movePiece(bdx > 0 ? 1 : -1)
+                anchorUX = ux
+                anchorUY = uy
+            }
         } else if (currentGame === "snake") {
             var dx = ux - anchorUX, dy = uy - anchorUY
             if (Math.sqrt(dx * dx + dy * dy) > 7) {
@@ -1302,7 +2157,7 @@ Application {
             if (state === "ready" && mode === "single")
                 text(qsTr("Drag to move · tap to launch"), 0, 18, 4.8,
                      "#B0B0C8", "center", false)
-        } else { // tap rush
+        } else if (currentGame === "tap") {
             ctx.fillStyle = "#160B12"
             ctx.fillRect(0, 0, w, h)
             ctx.lineWidth = 1.8 * u
@@ -1329,6 +2184,293 @@ Application {
                 text(qsTr("30 seconds · tap to start"), 0, 46.5, 4.2,
                      "#B08A9A", "center", false)
             }
+        } else if (currentGame === "2048") {
+            ctx.fillStyle = "#191410"
+            ctx.fillRect(0, 0, w, h)
+            rr(g2048Left - 2, g2048Top - 2, g2048Left + 66,
+               g2048Top + 66, 3, "#2A211A")
+            var tileColors = { 2: "#3A2E22", 4: "#4A3826", 8: "#B06A2C",
+                16: "#C05A24", 32: "#C94F30", 64: "#D63C22",
+                128: "#C9A227", 256: "#C9A227", 512: "#C9A227",
+                1024: "#C9A227", 2048: "#FFD54F" }
+            for (var ty = 0; ty < 4; ty++)
+                for (var tx = 0; tx < 4; tx++) {
+                    var v = grid2048[ty * 4 + tx]
+                    var tl = g2048Left + tx * g2048Cell
+                    var tt = g2048Top + ty * g2048Cell
+                    rr(tl + 0.8, tt + 0.8, tl + g2048Cell - 0.8,
+                       tt + g2048Cell - 0.8, 2,
+                       v === 0 ? "#241C15"
+                               : (tileColors[v] || "#FFD54F"))
+                    if (v !== 0)
+                        text(String(v), tl + g2048Cell / 2,
+                             tt + g2048Cell / 2 + 2.6,
+                             v < 100 ? 7.5 : (v < 1000 ? 6.5 : 5.5),
+                             v <= 4 ? "#E8DCC8" : "#FFFFFF",
+                             "center", true)
+                }
+            text(String(score), 0, -36, 8, "#FFFFFF", "center", true)
+            if (mode === "multi")
+                text(Math.ceil(time2048) + "s", 26, -36, 5.5,
+                     time2048 < 10 ? "#EF5350" : "#B0A696",
+                     "center", true)
+            if (state === "ready" && mode === "single")
+                text(qsTr("Swipe to merge"), 0, 44, 4.8, "#B0A696",
+                     "center", false)
+        } else if (currentGame === "simon") {
+            ctx.fillStyle = "#0D0D16"
+            ctx.fillRect(0, 0, w, h)
+            for (var pad = 0; pad < 4; pad++) {
+                var pcol = pad % 2, prow = Math.floor(pad / 2)
+                var pl = -31.5 + pcol * 33
+                var pt = -28 + prow * 33
+                var lit = simonFlash === pad
+                rr(pl, pt, pl + 30, pt + 30, 5,
+                   lit ? "#FFFFFF" : simonColors[pad])
+                if (!lit)
+                    rr(pl, pt, pl + 30, pt + 30, 5, "rgba(0,0,0,0.45)")
+                if (lit)
+                    rr(pl + 2, pt + 2, pl + 28, pt + 28, 4,
+                       simonColors[pad])
+            }
+            circle(0, 3.5, 9, "#14141F")
+            text(String(score), 0, 6.5, 8, "#FFFFFF", "center", true)
+            text(state === "ready" ? qsTr("Tap to start")
+                 : simonPhase === "show" ? qsTr("Watch…")
+                 : simonPhase === "input" ? qsTr("Your turn")
+                 : "", 0, -36, 5.5, "#B0B0C8", "center", true)
+        } else if (currentGame === "whack") {
+            ctx.fillStyle = "#12240F"
+            ctx.fillRect(0, 0, w, h)
+            for (var hr = 0; hr < 3; hr++)
+                for (var hc = 0; hc < 3; hc++) {
+                    var hx = -31.5 + hc * 21 + 10.5
+                    var hy = -26 + hr * 21 + 10.5
+                    circle(hx, hy + 2, 8.6, "#0A1808")
+                    circle(hx, hy + 2, 7.4, "#1E3A18")
+                    if (moleUp && moleHole === hr * 3 + hc) {
+                        var pop = Math.min(1, moleTimer / 0.15)
+                        var mr = 6.4 * pop
+                        circle(hx - mr * 0.62, hy - mr * 0.95,
+                               mr * 0.34, "#8D6E63")
+                        circle(hx + mr * 0.62, hy - mr * 0.95,
+                               mr * 0.34, "#8D6E63")
+                        circle(hx, hy - 1, mr, "#A1887F")
+                        circle(hx, hy + mr * 0.42, mr * 0.52, "#D7CCC8")
+                        circle(hx - mr * 0.36, hy - mr * 0.34,
+                               mr * 0.15, "#212121")
+                        circle(hx + mr * 0.36, hy - mr * 0.34,
+                               mr * 0.15, "#212121")
+                        circle(hx, hy + mr * 0.18, mr * 0.2, "#EF5350")
+                    }
+                }
+            text(String(score), 0, -36, 8, "#FFFFFF", "center", true)
+            text(Math.ceil(whackTimeLeft) + "s", 26, -36, 5.5,
+                 whackTimeLeft < 6 ? "#EF5350" : "#A5D6A7",
+                 "center", true)
+            if (state === "ready" && mode === "single")
+                text(qsTr("Tap to start"), 0, 44, 4.8, "#A5D6A7",
+                     "center", false)
+        } else if (currentGame === "pong") {
+            ctx.fillStyle = "#0A0A12"
+            ctx.fillRect(0, 0, w, h)
+            for (var dash = -36; dash < 38; dash += 7)
+                rect(dash, -0.5, dash + 3.5, 0.5, "#2A2A3E")
+            rr(pongAiX - pongPaddleW / 2, -pongPaddleY - 1.6,
+               pongAiX + pongPaddleW / 2, -pongPaddleY + 1.6, 1.6,
+               "#EF5350")
+            rr(pongPlayerX - pongPaddleW / 2, pongPaddleY - 1.6,
+               pongPlayerX + pongPaddleW / 2, pongPaddleY + 1.6, 1.6,
+               "#42A5F5")
+            circle(pongBallX, pongBallY, 2.1, "#FFFFFF")
+            text(pongAiGoals + " : " + score, 0, -30, 8, "#FFFFFF",
+                 "center", true)
+            if (state === "ready")
+                text(qsTr("Drag to move · first to 5"), 0, 24, 4.8,
+                     "#B0B0C8", "center", false)
+        } else if (currentGame === "catch") {
+            ctx.fillStyle = catchStun > 0 ? "#2A0E14" : "#0B1026"
+            ctx.fillRect(0, 0, w, h)
+            for (var si2 = 0; si2 < 36; si2++) {
+                var starX = -48 + ((si2 * 37) % 96)
+                var starY = -48 + ((si2 * 53) % 80)
+                circle(starX, starY, 0.35, "#3A4470")
+            }
+            for (var di = 0; di < drops.length; di++) {
+                var drop = drops[di]
+                if (drop.bomb) {
+                    circle(drop.x, drop.y, 3.6, "#212121")
+                    circle(drop.x - 1.2, drop.y - 1.2, 1.1, "#616161")
+                    rect(drop.x - 0.5, drop.y - 5.4, drop.x + 0.5,
+                         drop.y - 3.4, "#8D6E63")
+                    circle(drop.x, drop.y - 5.8, 0.9, "#FF9800")
+                } else {
+                    // five-point star
+                    ctx.fillStyle = "#FFD54F"
+                    ctx.beginPath()
+                    for (var sp = 0; sp < 10; sp++) {
+                        var sang = -Math.PI / 2 + sp * Math.PI / 5
+                        var srad = sp % 2 === 0 ? 4.2 : 1.9
+                        var spx = X(drop.x + Math.cos(sang) * srad)
+                        var spy = Y(drop.y + Math.sin(sang) * srad)
+                        if (sp === 0) ctx.moveTo(spx, spy)
+                        else ctx.lineTo(spx, spy)
+                    }
+                    ctx.closePath()
+                    ctx.fill()
+                }
+            }
+            // basket
+            rr(basketX - 12, basketY - 1, basketX + 12, basketY + 2,
+               1.5, "#8D6E63")
+            rr(basketX - 10, basketY + 2, basketX + 10, basketY + 7,
+               1.5, "#6D4C41")
+            rect(basketX - 6, basketY + 2, basketX - 4.6, basketY + 7,
+                 "#5D4037")
+            rect(basketX - 0.7, basketY + 2, basketX + 0.7, basketY + 7,
+                 "#5D4037")
+            rect(basketX + 4.6, basketY + 2, basketX + 6, basketY + 7,
+                 "#5D4037")
+            text(String(score), 0, -38, 9, "#FFFFFF", "center", true)
+            text(Math.ceil(catchTimeLeft) + "s", 26, -38, 5.5,
+                 catchTimeLeft < 6 ? "#EF5350" : "#9FA8DA",
+                 "center", true)
+            if (state === "ready" && mode === "single")
+                text(qsTr("Drag the basket · tap to start"), 0, 24, 4.8,
+                     "#9FA8DA", "center", false)
+        } else if (currentGame === "mines") {
+            ctx.fillStyle = "#101418"
+            ctx.fillRect(0, 0, w, h)
+            var numColors = ["", "#42A5F5", "#66BB6A", "#EF5350",
+                             "#AB47BC", "#FF9800", "#26C6DA",
+                             "#FFFFFF", "#B0B0B0"]
+            for (var my = 0; my < minesN; my++)
+                for (var mx = 0; mx < minesN; mx++) {
+                    var mcell = mineGrid[my * minesN + mx]
+                    var ml = -31.5 + mx * 9
+                    var mt = -26 + my * 9
+                    rr(ml + 0.4, mt + 0.4, ml + 8.6, mt + 8.6, 1.4,
+                       mcell.revealed ? "#1C232B" : "#2E3B47")
+                    if (mcell.revealed && mcell.mine) {
+                        circle(ml + 4.5, mt + 4.5, 2.6, "#EF5350")
+                        circle(ml + 3.7, mt + 3.7, 0.8, "#FFCDD2")
+                    } else if (mcell.revealed && mcell.count > 0) {
+                        text(String(mcell.count), ml + 4.5, mt + 6.4,
+                             5.5, numColors[mcell.count], "center", true)
+                    } else if (mcell.flagged) {
+                        rect(ml + 4.1, mt + 1.8, ml + 4.9, mt + 7.4,
+                             "#CFD8DC")
+                        ctx.fillStyle = "#EF5350"
+                        ctx.beginPath()
+                        ctx.moveTo(X(ml + 4.9), Y(mt + 1.8))
+                        ctx.lineTo(X(ml + 8), Y(mt + 3.4))
+                        ctx.lineTo(X(ml + 4.9), Y(mt + 5))
+                        ctx.closePath()
+                        ctx.fill()
+                    }
+                }
+            text(String(score), 0, -36, 8, "#FFFFFF", "center", true)
+            // flag-mode toggle
+            rr(-13, 39, 13, 47, 4, flagMode ? "#7D2E2E" : "#26313C")
+            text(flagMode ? qsTr("Flag: on") : qsTr("Flag: off"),
+                 0, 44.6, 4.6, "#FFFFFF", "center", true)
+        } else if (currentGame === "blocks") {
+            ctx.fillStyle = "#0D0D16"
+            ctx.fillRect(0, 0, w, h)
+            rr(-26.5, -39.5, 26.5, 43.5, 2, "#16161F")
+            for (var wy = 0; wy < 16; wy++)
+                for (var wx = 0; wx < 10; wx++) {
+                    var wv = well[wy * 10 + wx]
+                    if (wv !== 0)
+                        rr(-25 + wx * 5 + 0.3, -38 + wy * 5 + 0.3,
+                           -25 + wx * 5 + 4.7, -38 + wy * 5 + 4.7,
+                           0.9, blockColors[wv - 1])
+                }
+            if (piece && state !== "over") {
+                var pcells = pieceCells(piece.type, piece.rot,
+                                        piece.x, piece.y)
+                for (var pci = 0; pci < 4; pci++) {
+                    var pc = pcells[pci]
+                    if (pc.y < 0) continue
+                    rr(-25 + pc.x * 5 + 0.3, -38 + pc.y * 5 + 0.3,
+                       -25 + pc.x * 5 + 4.7, -38 + pc.y * 5 + 4.7,
+                       0.9, blockColors[piece.type])
+                }
+            }
+            // next piece preview + stats on the right
+            text(qsTr("Next"), 36, -34, 4.4, "#8E8EA8", "center", false)
+            var ncells = tetrominoes[nextPieceType]
+            for (var nci = 0; nci < 4; nci++)
+                rr(30 + ncells[nci][0] * 3.4, -31 + ncells[nci][1] * 3.4,
+                   30 + ncells[nci][0] * 3.4 + 3.1,
+                   -31 + ncells[nci][1] * 3.4 + 3.1, 0.7,
+                   blockColors[nextPieceType])
+            text(String(score), 36, -14, 6, "#FFFFFF", "center", true)
+            text(blocksLines + " lines", 36, -7, 4.2, "#8E8EA8",
+                 "center", false)
+            text("Lv " + blocksLevel(), 36, -1, 4.2, "#8E8EA8",
+                 "center", false)
+            if (state === "ready")
+                text(qsTr("Tap to start"), 0, 10, 5.5, "#FFFFFF",
+                     "center", true)
+        } else if (currentGame === "asteroids") {
+            ctx.fillStyle = "#05050E"
+            ctx.fillRect(0, 0, w, h)
+            for (var asi = 0; asi < 40; asi++) {
+                var asx = -48 + ((asi * 41) % 96)
+                var asy = -48 + ((asi * 59) % 96)
+                circle(asx, asy, 0.35, "#33334D")
+            }
+            for (var ari = 0; ari < rocks.length; ari++) {
+                var rock2 = rocks[ari]
+                ctx.fillStyle = "#8D8D9E"
+                ctx.beginPath()
+                for (var rp = 0; rp < 8; rp++) {
+                    var rang = rp * Math.PI / 4 + rock2.seed
+                    var rrad = rock2.r
+                        * (0.78 + 0.22 * Math.sin(rock2.seed * 7 + rp * 2.3))
+                    var rpx = X(rock2.x + Math.cos(rang) * rrad)
+                    var rpy = Y(rock2.y + Math.sin(rang) * rrad)
+                    if (rp === 0) ctx.moveTo(rpx, rpy)
+                    else ctx.lineTo(rpx, rpy)
+                }
+                ctx.closePath()
+                ctx.fill()
+                circle(rock2.x - rock2.r * 0.3, rock2.y - rock2.r * 0.2,
+                       rock2.r * 0.22, "#6E6E7E")
+            }
+            for (var abi = 0; abi < bullets.length; abi++)
+                rect(bullets[abi].x - 0.45, bullets[abi].y - 2.2,
+                     bullets[abi].x + 0.45, bullets[abi].y + 2.2,
+                     "#FFD54F")
+            if (state !== "over"
+                    && (astroInvuln <= 0
+                        || Math.floor(timeSec * 8) % 2 === 0)) {
+                ctx.fillStyle = "#42A5F5"
+                ctx.beginPath()
+                ctx.moveTo(X(shipX), Y(shipY - 5))
+                ctx.lineTo(X(shipX - 3.6), Y(shipY + 3.6))
+                ctx.lineTo(X(shipX), Y(shipY + 1.8))
+                ctx.lineTo(X(shipX + 3.6), Y(shipY + 3.6))
+                ctx.closePath()
+                ctx.fill()
+                circle(shipX, shipY - 0.6, 1.3, "#BBDEFB")
+                // engine flame
+                ctx.fillStyle = "#FF9800"
+                ctx.beginPath()
+                ctx.moveTo(X(shipX - 1.4), Y(shipY + 3.2))
+                ctx.lineTo(X(shipX), Y(shipY + 6.4
+                            + Math.sin(timeSec * 24) * 1.1))
+                ctx.lineTo(X(shipX + 1.4), Y(shipY + 3.2))
+                ctx.closePath()
+                ctx.fill()
+            }
+            text(String(score), 0, -38, 8, "#FFFFFF", "center", true)
+            for (var ali = 0; ali < astroLives; ali++)
+                circle(18 + ali * 6, -40.5, 2, "#42A5F5")
+            if (state === "ready")
+                text(qsTr("Drag to fly · tap to start"), 0, 16, 4.8,
+                     "#9FA8DA", "center", false)
         }
 
         // Live leaderboard (multiplayer): panel x[-42,-4], rows
@@ -1390,14 +2532,23 @@ Application {
             ctx.fillStyle = "rgba(0,0,0,0.67)"
             ctx.fillRect(0, 0, w, h)
             rr(-32, -20, 32, 20, 6, "#1C1C28")
-            text(currentGame === "tap" ? qsTr("Time!") : qsTr("Game over"),
-                 0, -11, 8, "#FFFFFF", "center", true)
+            text(gameOverTitle(), 0, -11, 8, "#FFFFFF", "center", true)
             text(String(score), 0, 2, 13, "#FFD54F", "center", true)
             text(qsTr("Best %1").arg(Math.max(bestFor(currentGame), score)),
                  0, 9.5, 5, "#B0B0C0", "center", false)
             text(qsTr("tap to retry"), 0, 16.5, 4.6, "#8E8EA8",
                  "center", false)
         }
+    }
+    function gameOverTitle() {
+        if (currentGame === "tap" || currentGame === "whack"
+                || currentGame === "catch")
+            return qsTr("Time!")
+        if (currentGame === "pong")
+            return score >= 5 ? qsTr("You win!") : qsTr("Game over")
+        if (currentGame === "mines" && minesWon)
+            return qsTr("Cleared!")
+        return qsTr("Game over")
     }
     function drawStandings(text, circle, startY) {
         var board = sortedPlayers()
@@ -1451,6 +2602,15 @@ Application {
                         visible: app.statusMsg !== ""
                         text: app.statusMsg
                     }
+                    ListItem {
+                        title: qsTr("Multiplayer")
+                        iconName: "ios-people-outline"
+                        onClicked: {
+                            app.statusMsg = ""
+                            if (app.ensureNet())
+                                app.pushPage(mpPage, "mp")
+                        }
+                    }
                     Repeater {
                         model: app.games
                         delegate: ListItem {
@@ -1462,24 +2622,61 @@ Application {
                             onClicked: app.startSingle(modelData.id)
                         }
                     }
+                    Item { width: parent.width; height: parent.width * 0.2 }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: mpPage
+        Item {
+            property var pop
+            property int depth: 0
+            FlatMesh {
+                anchors.fill: parent
+                centerColor: "#222222"
+                outerColor: "#000000"
+                animated: false
+            }
+            PageHeader {
+                text: qsTr("Multiplayer")
+                z: 5
+            }
+            Flickable {
+                anchors.fill: parent
+                contentHeight: mpColumn.height
+                clip: true
+                Column {
+                    id: mpColumn
+                    width: parent.width
+                    Item { width: parent.width; height: parent.width * 0.2 }
+                    Label {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        color: "#8e8e8e"
+                        font.pixelSize: Dims.l(6)
+                        elide: Text.ElideRight
+                        visible: app.statusMsg !== ""
+                        text: app.statusMsg
+                    }
                     ListItem {
                         title: qsTr("Host game")
                         iconName: "ios-add-circle-outline"
-                        onClicked: {
-                            app.statusMsg = ""
-                            if (app.ensureNet())
-                                app.pushPage(hostPickPage, "pick")
-                        }
+                        onClicked: app.pushPage(hostPickPage, "pick")
                     }
                     ListItem {
                         title: qsTr("Join game")
                         iconName: "ios-log-in"
                         onClicked: {
-                            app.statusMsg = ""
                             app.rooms = []
-                            if (app.ensureNet())
-                                app.pushPage(discoveryPage, "discovery")
+                            app.pushPage(discoveryPage, "discovery")
                         }
+                    }
+                    ListItem {
+                        title: qsTr("Back")
+                        iconName: "ios-arrow-back"
+                        onClicked: app.popPage()
                     }
                     Item { width: parent.width; height: parent.width * 0.2 }
                 }
@@ -1520,6 +2717,7 @@ Application {
                     Repeater {
                         model: app.games
                         delegate: ListItem {
+                            visible: app.isRaceGame(modelData.id)
                             title: modelData.name
                             iconName: modelData.icon
                             onClicked: app.hostRoom(modelData.id)
@@ -1706,13 +2904,25 @@ Application {
                     var uy = (mouse.y - height / 2) / u
                     app.anchorUX = ux
                     app.anchorUY = uy
+                    app.pressUX = ux
+                    app.pressUY = uy
+                    app.pressMoved = false
+                    app.pressActed = false
                     app.gameTap(ux, uy)
                 }
                 onPositionChanged: function (mouse) {
                     if (!pressed) return
                     var u = Math.min(width, height) / 100
-                    app.gameDrag((mouse.x - width / 2) / u,
-                                 (mouse.y - height / 2) / u)
+                    var ux = (mouse.x - width / 2) / u
+                    var uy = (mouse.y - height / 2) / u
+                    var dx = ux - app.pressUX, dy = uy - app.pressUY
+                    if (dx * dx + dy * dy > 36) app.pressMoved = true
+                    app.gameDrag(ux, uy)
+                }
+                onReleased: function (mouse) {
+                    var u = Math.min(width, height) / 100
+                    app.gameRelease((mouse.x - width / 2) / u,
+                                    (mouse.y - height / 2) / u)
                 }
             }
             // Bare bottom IconButton, BluetoothAgent-style: end the
