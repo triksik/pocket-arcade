@@ -1,7 +1,10 @@
 # Pocket Arcade for AsteroidOS (`asteroid-arcade`)
 
-Flappy, Snake, Breakout and Tap Rush for AsteroidOS, with LAN
-multiplayer for up to 6 watches — AsteroidOS and Wear OS mixed.
+A 12-game mini-games collection for AsteroidOS — Flappy, Snake,
+Breakout, Tap Rush, 2048, Simon, Whack-a-Mole, Pong, Star Catch,
+Mines, Blocks and Asteroids (rules in `../GAMES.md`) — with LAN
+multiplayer for up to 6 watches, AsteroidOS and Wear OS mixed.
+Menu is a scrollable list: Multiplayer first, then the 12 games.
 This is the AsteroidOS port of the Wear OS app in `../app/`;
 both speak the PA1 protocol in `../PROTOCOL.md` (UDP 47474
 broadcast on the local Wi-Fi, no server, no account).
@@ -20,10 +23,14 @@ Qt.labs.settings.
   lobby. Share the code so players can tell rooms apart.
 - **Join game** → rooms on the same Wi-Fi appear in a list → tap
   to join the lobby → wait for the host to Start.
+- 8 of the games are races: Flappy, Snake, Breakout, Tap Rush,
+  2048 (90 s), Simon, Whack-a-Mole (30 s) and Star Catch (45 s).
+  Pong, Mines, Blocks and Asteroids are single-player.
 - Everyone simulates their own game from a shared seed (identical
-  pipe gaps / food / targets / brick layout), `STATE` at 8 Hz
-  drives the live leaderboard and translucent ghost birds in
-  Flappy, host broadcasts the final `RESULT` podium.
+  pipe gaps / food / targets / tile spawns / Simon sequence / mole
+  order / star drops), `STATE` at 8 Hz drives the live
+  leaderboard and translucent ghost birds in Flappy, host
+  broadcasts the final `RESULT` podium.
 - All watches must be on the same LAN/subnet with AP/client
   isolation off, or broadcast discovery will not reach them.
   Bluetooth is not used (no common Wear OS/AsteroidOS transport).
@@ -32,7 +39,7 @@ Qt.labs.settings.
 
 ```
 CMakeLists.txt                  ECM + AsteroidApp6, mirrors other AsteroidOS apps
-asteroid-arcade.desktop.template launcher entry (icon: ios-star-outline, see below)
+asteroid-arcade.desktop.template launcher entry (icon: ios-game-controller-b-outline)
 runscript.in                    invoker launcher script
 src/CMakeLists.txt              asteroid_app_qml_module, links Qt6::Network + Qt6::Qml
 src/main.cpp                    registers UdpNet, AsteroidApp::main
@@ -40,10 +47,8 @@ src/udpnet.{h,cpp}              QUdpSocket wrapper exposed to QML
 src/main.qml                    the whole app: UI, games, PA1 protocol logic
 ```
 
-The desktop icon is `ios-star-outline`: no game-controller icon
-exists in the locally available asteroid-icons-ion set, and only
-verified icon names are used. Swap it if a better glyph lands
-upstream.
+All icon names (menu + desktop) are verified against the local
+asteroid-icons-ion checkout.
 
 ## Build / install
 

@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 
 project(
 	asteroid-arcade
-	VERSION 0.1.0
-	DESCRIPTION "Pocket Arcade mini-games for AsteroidOS (Flappy, Snake, Breakout, Tap Rush, LAN multiplayer)"
+	VERSION 1.0.0
+	DESCRIPTION "Pocket Arcade: 12 mini-games for AsteroidOS with LAN multiplayer up to 6 watches"
 )
 
 find_package(ECM REQUIRED NO_MODULE)
@@ -44,8 +44,6 @@ if ($ENV{OECORE_TARGET_ARCH} MATCHES "i686")
 else()
     set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "armv7vehf-neon")
 endif()
-if (NOT CPACK_PACKAGE_CONTACT)
-    set(CPACK_PACKAGE_CONTACT bogus@example.org)
-    message(WARNING "No package contact specified: using ${CPACK_PACKAGE_CONTACT}")
-endif()
+set(CPACK_PACKAGE_CONTACT "triksik <https://github.com/triksik/pocket-arcade>")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libasteroidapp6-2")
 include(CPack)
