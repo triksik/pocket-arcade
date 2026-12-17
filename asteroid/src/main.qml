@@ -1,7 +1,9 @@
 /*
- * Pocket Arcade for AsteroidOS — 12 mini-games (Flappy, Snake,
+ * Pocket Arcade for AsteroidOS — 18 mini-games (Flappy, Snake,
  * Breakout, Tap Rush, 2048, Simon, Whack-a-Mole, Pong, Star Catch,
- * Mines, Blocks, Asteroids; rules in ../../GAMES.md),
+ * Mines, Blocks, Asteroids, Reaction, Number Rush, Memory Pairs,
+ * Fruit Slice, Stack, Lane Dodge; rules in ../../GAMES.md and
+ * ../../GAMES.md),
  * single-player and Bluetooth multiplayer (up to 6 nearby watches,
  * Wear OS and
  * AsteroidOS mixed; protocol in ../../PROTOCOL.md).
@@ -27,7 +29,9 @@
  * ios-checkmark-circle-outline, ios-grid-outline,
  * ios-color-palette-outline, ios-paw-outline, ios-circle-outline,
  * ios-star-outline, ios-flag-outline, ios-apps-outline,
- * ios-planet-outline, ios-add-circle-outline, ios-log-in,
+ * ios-planet-outline, ios-flash-outline, ios-keypad-outline,
+ * ios-copy-outline, ios-cut-outline, ios-albums-outline,
+ * ios-car-outline, ios-add-circle-outline, ios-log-in,
  * ios-bluetooth-outline, ios-person-outline, ios-arrow-back,
  * ios-close-circle-outline).
  *
@@ -45,6 +49,9 @@
  *  - whack/mines grids corner (-31.5,-26) 40.9, bottom 48.6
  *  - mines flag button x[-13,13] y[39,47] corner 48.7 < 50
  *  - blocks well corner (-25,-38) 45.5, bottom (25,42) 48.9
+ *  - numbers board corner (-31,-24) 39.2, bottom (31,38) 49.0
+ *  - pairs board corner (-32,-25) 40.6, bottom (32,29) 43.2
+ *  - dodge player car x[20,32] y[22,38] corner 49.7 < 50
  * Game fields themselves (snake board, breakout paddle travel,
  * flappy ground) run to the bezel like the Wear OS version;
  * their corners are background, not UI.
@@ -76,12 +83,19 @@ Application {
         { id: "catch",    name: "Star Catch",   icon: "ios-star-outline" },
         { id: "mines",    name: "Mines",        icon: "ios-flag-outline" },
         { id: "blocks",   name: "Blocks",       icon: "ios-apps-outline" },
-        { id: "asteroids", name: "Asteroids",   icon: "ios-planet-outline" }
+        { id: "asteroids", name: "Asteroids",   icon: "ios-planet-outline" },
+        { id: "reaction", name: "Reaction",     icon: "ios-flash-outline" },
+        { id: "numbers",  name: "Number Rush",  icon: "ios-keypad-outline" },
+        { id: "pairs",    name: "Memory Pairs", icon: "ios-copy-outline" },
+        { id: "slice",    name: "Fruit Slice",  icon: "ios-cut-outline" },
+        { id: "stack",    name: "Stack",        icon: "ios-albums-outline" },
+        { id: "dodge",    name: "Lane Dodge",   icon: "ios-car-outline" }
     ]
     // Games that can be hosted as a multiplayer race (GAMES.md).
     readonly property var raceGames: [
         "flappy", "snake", "breakout", "tap",
-        "2048", "simon", "whack", "catch"
+        "2048", "simon", "whack", "catch",
+        "reaction", "numbers", "pairs", "slice"
     ]
     function isRaceGame(game) { return raceGames.indexOf(game) >= 0 }
     // Slot colours 0-5 (slot decides colour, per PROTOCOL.md).
@@ -102,6 +116,12 @@ Application {
         property int bestMines: 0
         property int bestBlocks: 0
         property int bestAsteroids: 0
+        property int bestReaction: 0
+        property int bestNumbers: 0
+        property int bestPairs: 0
+        property int bestSlice: 0
+        property int bestStack: 0
+        property int bestDodge: 0
     }
 
     function bestFor(game) {
@@ -116,6 +136,12 @@ Application {
         if (game === "catch") return store.bestCatch
         if (game === "mines") return store.bestMines
         if (game === "blocks") return store.bestBlocks
+        if (game === "reaction") return store.bestReaction
+        if (game === "numbers") return store.bestNumbers
+        if (game === "pairs") return store.bestPairs
+        if (game === "slice") return store.bestSlice
+        if (game === "stack") return store.bestStack
+        if (game === "dodge") return store.bestDodge
         return store.bestAsteroids
     }
     function saveBest(game, value) {
@@ -131,6 +157,12 @@ Application {
         else if (game === "catch") store.bestCatch = value
         else if (game === "mines") store.bestMines = value
         else if (game === "blocks") store.bestBlocks = value
+        else if (game === "reaction") store.bestReaction = value
+        else if (game === "numbers") store.bestNumbers = value
+        else if (game === "pairs") store.bestPairs = value
+        else if (game === "slice") store.bestSlice = value
+        else if (game === "stack") store.bestStack = value
+        else if (game === "dodge") store.bestDodge = value
         else store.bestAsteroids = value
     }
     function gameName(game) {
@@ -668,6 +700,7 @@ Application {
         if (currentGame === "flappy") birdVel = -62
         else if (currentGame === "breakout") launchBall()
         else if (currentGame === "simon") simonNextRound()
+        else if (currentGame === "reaction") startReactionRound()
     }
 
     function localFinished() {
@@ -754,6 +787,9 @@ Application {
             else if (app.currentGame === "snake") aux = app.snake.length
             else if (app.currentGame === "breakout")
                 aux = app.lives * 100 + app.bricksLeft()
+            else if (app.currentGame === "reaction") aux = app.reactRound
+            else if (app.currentGame === "numbers") aux = app.numNext
+            else if (app.currentGame === "pairs") aux = app.pairFound
             app.sendMsg("STATE", app.score + "|"
                         + (app.state === "over" ? "0" : "1") + "|" + aux)
             var me = app.findPlayer(app.playerId)
@@ -811,6 +847,12 @@ Application {
         else if (currentGame === "catch") resetCatch()
         else if (currentGame === "mines") resetMines()
         else if (currentGame === "blocks") resetBlocks()
+        else if (currentGame === "reaction") resetReaction()
+        else if (currentGame === "numbers") resetNumbers()
+        else if (currentGame === "pairs") resetPairs()
+        else if (currentGame === "slice") resetSlice()
+        else if (currentGame === "stack") resetStack()
+        else if (currentGame === "dodge") resetDodge()
         else resetAsteroids()
     }
 
@@ -841,6 +883,12 @@ Application {
         else if (currentGame === "catch") updateCatch(dt)
         else if (currentGame === "blocks") updateBlocks(dt)
         else if (currentGame === "asteroids") updateAsteroids(dt)
+        else if (currentGame === "reaction") updateReaction(dt)
+        else if (currentGame === "numbers") updateNumbers(dt)
+        else if (currentGame === "pairs") updatePairs(dt)
+        else if (currentGame === "slice") updateSlice(dt)
+        else if (currentGame === "stack") updateStack(dt)
+        else if (currentGame === "dodge") updateDodge(dt)
         // mines is turn-based: no update
     }
 
@@ -1852,6 +1900,496 @@ Application {
         rocks = keptRocks
     }
 
+    // ---------- Reaction (race, GAMES.md) ----------
+    // 5 rounds; one seeded float per round at round start:
+    // delay = 1200 + float*2800 ms. False start 1000 ms,
+    // no tap in 2000 ms of green = 2000 ms.
+    // Score = max(0, 5000 - totalMs). STATE aux = rounds done.
+    property int reactRound: 0
+    property int reactTotalMs: 0
+    property string reactPhase: "idle"  // idle|wait|green|flash|done
+    property real reactTimer: 0
+    property double reactGreenAt: 0
+    property int reactLastMs: -1
+    property bool reactTooSoon: false
+
+    function resetReaction() {
+        reactRound = 0
+        reactTotalMs = 0
+        reactPhase = "idle"
+        reactTimer = 0
+        reactLastMs = -1
+        reactTooSoon = false
+    }
+    function startReactionRound() {
+        reactPhase = "wait"
+        reactTimer = 1.2 + nextFloat() * 2.8
+        reactTooSoon = false
+    }
+    function finishReactionRound(ms, tooSoon) {
+        reactTotalMs += ms
+        reactRound++
+        reactLastMs = ms
+        reactTooSoon = tooSoon
+        score = Math.max(0, 5000 - reactTotalMs)
+        if (reactRound >= 5) {
+            reactPhase = "done"
+            gameOver()
+        } else {
+            reactPhase = "flash"
+            reactTimer = 0.9
+        }
+    }
+    function updateReaction(dt) {
+        if (state !== "play") return
+        reactTimer -= dt
+        if (reactTimer > 0) return
+        if (reactPhase === "wait") {
+            reactPhase = "green"
+            reactTimer = 2.0
+            reactGreenAt = Date.now()
+        } else if (reactPhase === "green") {
+            finishReactionRound(2000, false)
+        } else if (reactPhase === "flash") {
+            startReactionRound()
+        }
+    }
+    function reactionTap() {
+        if (state !== "play") return
+        if (reactPhase === "wait") {
+            finishReactionRound(1000, true)
+        } else if (reactPhase === "green") {
+            var ms = Math.round(Date.now() - reactGreenAt)
+            finishReactionRound(Math.max(0, Math.min(2000, ms)), false)
+        }
+    }
+
+    // ---------- Number Rush (race) ----------
+    // 4x4, tap 1..16 in order. Seeded Fisher-Yates from the end:
+    // i=15..1, j=floor(float*(i+1)) — exactly 15 floats at start.
+    // Score = tapped*100 + finish bonus. STATE aux = next target.
+    // Board cell 15.5, origin (-31,-24): bottom corner 49.0 < 50.
+    property var numGrid: []
+    property int numNext: 1
+    property real numElapsed: 0
+    property int numWrongIdx: -1
+    property real numWrongTimer: 0
+    readonly property real numLeft: -31
+    readonly property real numTop: -24
+    readonly property real numCell: 15.5
+
+    function resetNumbers() {
+        numGrid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
+        for (var i = 15; i >= 1; i--) {
+            var j = Math.floor(nextFloat() * (i + 1)) % (i + 1)
+            var tmp = numGrid[i]
+            numGrid[i] = numGrid[j]
+            numGrid[j] = tmp
+        }
+        numNext = 1
+        numElapsed = 0
+        numWrongIdx = -1
+        numWrongTimer = 0
+    }
+    function updateNumbers(dt) {
+        if (state !== "play") return
+        numElapsed += dt
+        if (numWrongTimer > 0) numWrongTimer -= dt
+        if (numElapsed >= 90) {
+            numElapsed = 90
+            score = (numNext - 1) * 100
+            gameOver()
+        }
+    }
+    function numbersTap(ux, uy) {
+        if (state !== "play") return
+        var col = Math.floor((ux - numLeft) / numCell)
+        var row = Math.floor((uy - numTop) / numCell)
+        if (col < 0 || col > 3 || row < 0 || row > 3) return
+        var idx = row * 4 + col
+        if (numGrid[idx] === numNext) {
+            numNext++
+            score = (numNext - 1) * 100
+            if (numNext > 16) {
+                score += Math.floor(Math.max(0,
+                    90000 - numElapsed * 1000) / 100)
+                gameOver()
+            }
+        } else if (numGrid[idx] > numNext) {
+            numWrongIdx = idx
+            numWrongTimer = 0.35
+        }
+    }
+
+    // ---------- Memory Pairs (race) ----------
+    // 4x3 cards, 6 pairs. Seeded Fisher-Yates from the end:
+    // i=11..1, j=floor(float*(i+1)) — exactly 11 floats at start.
+    // Score = pairs*200 - flips*5 (min 0) + finish bonus.
+    // STATE aux = pairs found. Board origin (-32,-25), card 16x18.
+    property var pairDeck: []
+    property var pairState: []          // 0 down, 1 up, 2 matched
+    property int pairFirst: -1
+    property int pairSecond: -1
+    property real pairLockTimer: 0
+    property int pairFlips: 0
+    property int pairFound: 0
+    property real pairElapsed: 0
+    readonly property var pairColors: ["#EF5350", "#42A5F5", "#FFCA28",
+                                       "#66BB6A", "#AB47BC", "#FF9800"]
+    readonly property real pairLeft: -32
+    readonly property real pairTop: -25
+    readonly property real pairCellW: 16
+    readonly property real pairCellH: 18
+
+    function resetPairs() {
+        pairDeck = [0,0,1,1,2,2,3,3,4,4,5,5]
+        for (var i = 11; i >= 1; i--) {
+            var j = Math.floor(nextFloat() * (i + 1)) % (i + 1)
+            var tmp = pairDeck[i]
+            pairDeck[i] = pairDeck[j]
+            pairDeck[j] = tmp
+        }
+        pairState = [0,0,0,0,0,0,0,0,0,0,0,0]
+        pairFirst = -1
+        pairSecond = -1
+        pairLockTimer = 0
+        pairFlips = 0
+        pairFound = 0
+        pairElapsed = 0
+    }
+    function pairsScore() {
+        return Math.max(0, pairFound * 200 - pairFlips * 5)
+    }
+    function updatePairs(dt) {
+        if (state !== "play") return
+        pairElapsed += dt
+        if (pairLockTimer > 0) {
+            pairLockTimer -= dt
+            if (pairLockTimer <= 0) {
+                if (pairFirst >= 0) pairState[pairFirst] = 0
+                if (pairSecond >= 0) pairState[pairSecond] = 0
+                pairFirst = -1
+                pairSecond = -1
+                pairState = pairState.slice()
+            }
+        }
+        if (pairElapsed >= 120) {
+            pairElapsed = 120
+            score = pairsScore()
+            gameOver()
+        }
+    }
+    function pairsTap(ux, uy) {
+        if (state !== "play" || pairLockTimer > 0) return
+        var col = Math.floor((ux - pairLeft) / pairCellW)
+        var row = Math.floor((uy - pairTop) / pairCellH)
+        if (col < 0 || col > 3 || row < 0 || row > 2) return
+        var idx = row * 4 + col
+        if (pairState[idx] !== 0) return
+        pairState[idx] = 1
+        pairState = pairState.slice()
+        pairFlips++
+        score = pairsScore()
+        if (pairFirst < 0) {
+            pairFirst = idx
+            return
+        }
+        pairSecond = idx
+        if (pairDeck[pairFirst] === pairDeck[idx]) {
+            pairState[pairFirst] = 2
+            pairState[idx] = 2
+            pairState = pairState.slice()
+            pairFound++
+            pairFirst = -1
+            pairSecond = -1
+            score = pairsScore()
+            if (pairFound >= 6) {
+                score += Math.floor(Math.max(0,
+                    120000 - pairElapsed * 1000) / 200)
+                gameOver()
+            }
+        } else {
+            pairLockTimer = 0.7
+        }
+    }
+
+    // ---------- Fruit Slice (race, 45 s) ----------
+    // Seeded spawns every 700 ms; per spawn consume in order:
+    // x float, vx float, vy float, kind float (<0.18 bomb).
+    // Gravity 55 u/s^2, radius 6, slice if swipe segment passes
+    // within radius+2 of centre. Fruit +10, bomb -30 + 1 s stun.
+    property var fruits: []             // {x,y,vx,vy,bomb,color}
+    property var sliceParticles: []     // {x,y,vx,vy,life,color}
+    property var sliceTrail: []         // {x,y,age}
+    property real sliceTimeLeft: 45
+    property real sliceSpawnTimer: 0
+    property real sliceStun: 0
+    readonly property var fruitColors: ["#EF5350", "#FF9800", "#FFCA28",
+                                        "#66BB6A", "#AB47BC"]
+
+    function resetSlice() {
+        fruits = []
+        sliceParticles = []
+        sliceTrail = []
+        sliceTimeLeft = 45
+        sliceSpawnTimer = 0.7
+        sliceStun = 0
+    }
+    function spawnFruit() {
+        // Seeding order (GAMES.md): x, vx, vy, kind.
+        var x = -40 + nextFloat() * 80
+        var vx = -18 + nextFloat() * 36
+        var vy = -(62 + nextFloat() * 22)
+        var kind = nextFloat()
+        fruits.push({ x: x, y: 52, vx: vx, vy: vy,
+                      bomb: kind < 0.18,
+                      color: Math.floor(kind * 10) % 5 })
+    }
+    function updateSlice(dt) {
+        if (state !== "play") return
+        sliceTimeLeft -= dt
+        if (sliceTimeLeft <= 0) {
+            sliceTimeLeft = 0
+            gameOver()
+            return
+        }
+        if (sliceStun > 0) sliceStun -= dt
+        sliceSpawnTimer -= dt
+        if (sliceSpawnTimer <= 0) {
+            spawnFruit()
+            sliceSpawnTimer = 0.7
+        }
+        var kept = []
+        for (var i = 0; i < fruits.length; i++) {
+            var f = fruits[i]
+            f.vy += 55 * dt
+            f.x += f.vx * dt
+            f.y += f.vy * dt
+            if (f.y > 58 && f.vy > 0) continue
+            kept.push(f)
+        }
+        fruits = kept
+        var keptP = []
+        for (var pi = 0; pi < sliceParticles.length; pi++) {
+            var pt = sliceParticles[pi]
+            pt.life -= dt
+            if (pt.life <= 0) continue
+            pt.vy += 70 * dt
+            pt.x += pt.vx * dt
+            pt.y += pt.vy * dt
+            keptP.push(pt)
+        }
+        sliceParticles = keptP
+        var keptT = []
+        for (var ti = 0; ti < sliceTrail.length; ti++) {
+            sliceTrail[ti].age += dt
+            if (sliceTrail[ti].age < 0.16) keptT.push(sliceTrail[ti])
+        }
+        sliceTrail = keptT
+    }
+    function segPointDist(x1, y1, x2, y2, px, py) {
+        var dx = x2 - x1, dy = y2 - y1
+        var len2 = dx * dx + dy * dy
+        var t = len2 === 0 ? 0
+            : Math.max(0, Math.min(1,
+                ((px - x1) * dx + (py - y1) * dy) / len2))
+        var qx = x1 + t * dx - px, qy = y1 + t * dy - py
+        return Math.sqrt(qx * qx + qy * qy)
+    }
+    function sliceDrag(ux, uy) {
+        if (state !== "play" || sliceStun > 0) return
+        sliceTrail.push({ x: ux, y: uy, age: 0 })
+        if (sliceTrail.length > 14) sliceTrail.shift()
+        sliceTrail = sliceTrail.slice()
+        var kept = []
+        for (var i = 0; i < fruits.length; i++) {
+            var f = fruits[i]
+            if (segPointDist(anchorUX, anchorUY, ux, uy, f.x, f.y) < 8) {
+                if (f.bomb) {
+                    score = Math.max(0, score - 30)
+                    sliceStun = 1.0
+                    sliceTrail = []
+                } else {
+                    score += 10
+                    for (var k = 0; k < 8; k++) {
+                        var ang = k * Math.PI / 4
+                        sliceParticles.push({
+                            x: f.x, y: f.y,
+                            vx: Math.cos(ang) * 22,
+                            vy: Math.sin(ang) * 22 - 8,
+                            life: 0.45,
+                            color: fruitColors[f.color] })
+                    }
+                }
+                continue
+            }
+            kept.push(f)
+        }
+        fruits = kept
+    }
+
+    // ---------- Stack (single-player) ----------
+    // Block slides above the tower; tap drops, overhang is cut.
+    // Perfect within 1.5 units. Start width 44, height 7,
+    // tower base at y=+38, camera keeps tower top near y=+10.
+    // Score = floors*10 + perfects*25.
+    property var stackBlocks: []        // {x (centre), w}, base first
+    property var stackFalling: []       // {x,y,w,vy}
+    property real stackX: 0
+    property real stackW: 44
+    property int stackDir: 1
+    property int stackPerfects: 0
+    property real stackCam: 0
+    property real stackFlashTimer: 0
+    readonly property var stackColors: ["#42A5F5", "#66BB6A", "#FFCA28",
+                                        "#EF5350", "#AB47BC", "#FF9800",
+                                        "#26C6DA"]
+
+    function resetStack() {
+        stackBlocks = [{ x: 0, w: 44 }]
+        stackFalling = []
+        stackW = 44
+        stackDir = Math.random() < 0.5 ? -1 : 1
+        stackX = stackDir > 0 ? -38 : 38
+        stackPerfects = 0
+        stackCam = 0
+        stackFlashTimer = 0
+    }
+    function stackSpeed() {
+        return Math.min(85, 34 + (stackBlocks.length - 1) * 2.2)
+    }
+    function updateStack(dt) {
+        if (state !== "play") return
+        stackX += stackDir * stackSpeed() * dt
+        if (stackX > 38) { stackX = 38; stackDir = -1 }
+        if (stackX < -38) { stackX = -38; stackDir = 1 }
+        var targetCam = Math.max(0, stackBlocks.length * 7 - 28)
+        stackCam += (targetCam - stackCam) * Math.min(1, dt * 6)
+        if (stackFlashTimer > 0) stackFlashTimer -= dt
+        var kept = []
+        for (var i = 0; i < stackFalling.length; i++) {
+            var f = stackFalling[i]
+            f.vy += 160 * dt
+            f.y += f.vy * dt
+            if (f.y < 60) kept.push(f)
+        }
+        stackFalling = kept
+    }
+    function dropStack() {
+        if (state !== "play") return
+        var top = stackBlocks[stackBlocks.length - 1]
+        var left = Math.max(stackX - stackW / 2, top.x - top.w / 2)
+        var right = Math.min(stackX + stackW / 2, top.x + top.w / 2)
+        var overlap = right - left
+        var dropY = 38 - (stackBlocks.length + 1) * 7 + stackCam
+        if (overlap <= 0) {
+            stackFalling.push({ x: stackX, y: dropY, w: stackW, vy: 0 })
+            gameOver()
+            return
+        }
+        if (Math.abs(stackX - top.x) <= 1.5) {
+            stackBlocks.push({ x: top.x, w: stackW })
+            stackPerfects++
+            stackFlashTimer = 0.8
+        } else {
+            var cutW = stackW - overlap
+            var cutX = stackX < top.x
+                ? left - cutW / 2 : right + cutW / 2
+            stackFalling.push({ x: cutX, y: dropY, w: cutW, vy: 0 })
+            stackBlocks.push({ x: (left + right) / 2, w: overlap })
+            stackW = overlap
+        }
+        stackBlocks = stackBlocks.slice()
+        score = (stackBlocks.length - 1) * 10 + stackPerfects * 25
+        stackX = stackDir > 0 ? -38 : 38
+    }
+
+    // ---------- Lane Dodge (single-player) ----------
+    // 3 lanes x=-26/0/+26, player at y=+30. Swipe or tap a side
+    // third to change lane. Traffic spawns at top, never all
+    // 3 lanes at once. Crash = over. Near-miss +5.
+    // Score = floor(elapsed/0.5) + nearMisses*5.
+    property int dodgeLane: 1
+    property real dodgeX: 0
+    property var traffic: []            // {lane,x,y,speed,color,passed}
+    property real dodgeElapsed: 0
+    property real dodgeSpawnTimer: 0
+    property int dodgeNear: 0
+    property real dodgeScroll: 0
+    readonly property var trafficColors: ["#EF5350", "#FFCA28", "#AB47BC",
+                                          "#FF9800", "#26C6DA", "#EC407A"]
+
+    function resetDodge() {
+        dodgeLane = 1
+        dodgeX = 0
+        traffic = []
+        dodgeElapsed = 0
+        dodgeSpawnTimer = 0.7
+        dodgeNear = 0
+        dodgeScroll = 0
+    }
+    function dodgeLaneX(lane) { return (lane - 1) * 26 }
+    function spawnTraffic() {
+        var lanes = [0, 1, 2]
+        for (var i = 2; i >= 1; i--) {
+            var j = Math.floor(Math.random() * (i + 1))
+            var tmp = lanes[i]
+            lanes[i] = lanes[j]
+            lanes[j] = tmp
+        }
+        var count = (dodgeElapsed > 10 && Math.random() < 0.45) ? 2 : 1
+        var baseSpeed = Math.min(95, 42 + dodgeElapsed * 0.55)
+        for (var k = 0; k < count; k++) {
+            traffic.push({
+                lane: lanes[k], x: dodgeLaneX(lanes[k]), y: -58,
+                speed: baseSpeed * (0.9 + Math.random() * 0.2),
+                color: Math.floor(Math.random()
+                                  * trafficColors.length),
+                passed: false })
+        }
+    }
+    function updateDodge(dt) {
+        if (state !== "play") return
+        dodgeElapsed += dt
+        score = Math.floor(dodgeElapsed / 0.5) + dodgeNear * 5
+        var targetX = dodgeLaneX(dodgeLane)
+        var step = 170 * dt
+        if (dodgeX < targetX) dodgeX = Math.min(targetX, dodgeX + step)
+        else if (dodgeX > targetX)
+            dodgeX = Math.max(targetX, dodgeX - step)
+        dodgeScroll = (dodgeScroll
+            + Math.min(95, 42 + dodgeElapsed * 0.55) * dt) % 14
+        dodgeSpawnTimer -= dt
+        if (dodgeSpawnTimer <= 0) {
+            spawnTraffic()
+            dodgeSpawnTimer = Math.max(0.55, 1.1 - dodgeElapsed * 0.009)
+        }
+        var kept = []
+        for (var i = 0; i < traffic.length; i++) {
+            var car = traffic[i]
+            var prevY = car.y
+            car.y += car.speed * dt
+            if (!car.passed && prevY < 30 && car.y >= 30) {
+                car.passed = true
+                if (Math.abs(car.lane - dodgeLane) === 1) {
+                    dodgeNear++
+                    score = Math.floor(dodgeElapsed / 0.5)
+                            + dodgeNear * 5
+                }
+            }
+            if (Math.abs(car.x - dodgeX) < 10.5
+                    && Math.abs(car.y - 30) < 15) {
+                gameOver()
+                return
+            }
+            if (car.y < 62) kept.push(car)
+        }
+        traffic = kept
+    }
+    function dodgeMove(dir) {
+        dodgeLane = Math.max(0, Math.min(2, dodgeLane + dir))
+    }
+
     // ---------- game input ----------
     property real anchorUX: 0
     property real anchorUY: 0
@@ -1929,6 +2467,33 @@ Application {
         } else if (currentGame === "asteroids") {
             if (state === "over") retrySingle()
             else if (state === "ready") state = "play"
+        } else if (currentGame === "reaction") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") {
+                state = "play"
+                startReactionRound()
+            } else reactionTap()
+        } else if (currentGame === "numbers") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+            else numbersTap(ux, uy)
+        } else if (currentGame === "pairs") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+            else pairsTap(ux, uy)
+        } else if (currentGame === "slice") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+            // slicing happens on drag (swipe segment)
+        } else if (currentGame === "stack") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+            else dropStack()
+        } else if (currentGame === "dodge") {
+            if (state === "over") retrySingle()
+            else if (state === "ready") state = "play"
+            else if (ux < -16.7) dodgeMove(-1)
+            else if (ux > 16.7) dodgeMove(1)
         }
     }
     function gameRelease(ux, uy) {
@@ -1977,6 +2542,17 @@ Application {
                 movePiece(bdx > 0 ? 1 : -1)
                 anchorUX = ux
                 anchorUY = uy
+            }
+        } else if (currentGame === "slice") {
+            sliceDrag(ux, uy)
+            anchorUX = ux
+            anchorUY = uy
+        } else if (currentGame === "dodge") {
+            if (state !== "play" || pressActed) return
+            var ddx2 = ux - pressUX
+            if (Math.abs(ddx2) > 12) {
+                pressActed = true
+                dodgeMove(ddx2 > 0 ? 1 : -1)
             }
         } else if (currentGame === "snake") {
             var dx = ux - anchorUX, dy = uy - anchorUY
@@ -2498,6 +3074,263 @@ Application {
             if (state === "ready")
                 text(qsTr("Drag to fly · tap to start"), 0, 16, 4.8,
                      "#9FA8DA", "center", false)
+        } else if (currentGame === "reaction") {
+            var reactBg = state === "ready" ? "#14141F"
+                : reactPhase === "green" ? "#2E7D32"
+                : reactPhase === "flash"
+                  ? (reactTooSoon ? "#4A1420" : "#12351F")
+                  : "#B71C1C"
+            ctx.fillStyle = reactBg
+            ctx.fillRect(0, 0, w, h)
+            if (state === "ready") {
+                text(qsTr("Reaction"), 0, -8, 9, "#FFFFFF", "center", true)
+                text(qsTr("Wait for green, then tap fast!"), 0, 2, 4.8,
+                     "#B0B0C8", "center", false)
+                text(qsTr("5 rounds · tap to start"), 0, 10, 4.4,
+                     "#8E8EA8", "center", false)
+            } else if (reactPhase === "wait") {
+                text(qsTr("Wait for green…"), 0, 2, 7.5, "#FFFFFF",
+                     "center", true)
+            } else if (reactPhase === "green") {
+                text(qsTr("TAP!"), 0, 6, 16, "#FFFFFF", "center", true)
+            } else if (reactPhase === "flash") {
+                text(reactTooSoon ? qsTr("Too soon! +1000ms")
+                                  : reactLastMs + " ms",
+                     0, 2, 8, "#FFFFFF", "center", true)
+            }
+            if (state !== "ready") {
+                text(qsTr("Round %1/5").arg(Math.min(5, reactRound + 1)),
+                     0, -34, 5.5, "rgba(255,255,255,0.85)",
+                     "center", true)
+                text(String(score), 0, 40, 7, "#FFFFFF", "center", true)
+            }
+        } else if (currentGame === "numbers") {
+            ctx.fillStyle = "#0E141B"
+            ctx.fillRect(0, 0, w, h)
+            for (var ni = 0; ni < 16; ni++) {
+                var ncol = ni % 4, nrow = Math.floor(ni / 4)
+                var nl = numLeft + ncol * numCell
+                var nt = numTop + nrow * numCell
+                var nval = numGrid[ni]
+                var shake = (ni === numWrongIdx && numWrongTimer > 0)
+                    ? Math.sin(timeSec * 60) * 1.2 : 0
+                rr(nl + 0.7 + shake, nt + 0.7,
+                   nl + numCell - 0.7 + shake, nt + numCell - 0.7, 2.2,
+                   ni === numWrongIdx && numWrongTimer > 0 ? "#7D2E2E"
+                   : nval < numNext ? "#17202A" : "#243447")
+                if (nval === numNext && state === "play") {
+                    ctx.lineWidth = 0.7 * u
+                    ctx.strokeStyle = "#FFD54F"
+                    ctx.beginPath()
+                    ctx.rect(X(nl + 0.7), Y(nt + 0.7),
+                             (numCell - 1.4) * u, (numCell - 1.4) * u)
+                    ctx.stroke()
+                }
+                text(String(nval), nl + numCell / 2 + shake,
+                     nt + numCell / 2 + 2.6, 7,
+                     nval < numNext ? "#546E7A" : "#FFFFFF",
+                     "center", true)
+            }
+            text(String(score), 0, -34, 8, "#FFFFFF", "center", true)
+            text(numElapsed.toFixed(1) + "s", 27, -34, 5,
+                 numElapsed > 75 ? "#EF5350" : "#90A4AE", "center", true)
+            if (state === "ready" && mode === "single")
+                text(qsTr("Tap 1 to 16 · tap to start"), 0, 45, 4.6,
+                     "#90A4AE", "center", false)
+            else if (state === "play")
+                text(qsTr("Next: %1").arg(Math.min(16, numNext)),
+                     0, 45, 4.8, "#FFD54F", "center", true)
+        } else if (currentGame === "pairs") {
+            ctx.fillStyle = "#120E1B"
+            ctx.fillRect(0, 0, w, h)
+            for (var ci2 = 0; ci2 < 12; ci2++) {
+                var ccol = ci2 % 4, crow = Math.floor(ci2 / 4)
+                var cl = pairLeft + ccol * pairCellW
+                var ct = pairTop + crow * pairCellH
+                var cstate = pairState[ci2]
+                rr(cl + 0.8, ct + 0.8, cl + pairCellW - 0.8,
+                   ct + pairCellH - 0.8, 2.2,
+                   cstate === 0 ? "#2C2440"
+                   : cstate === 2 ? "#1B2A1E" : "#3A3157")
+                var ccx = cl + pairCellW / 2, ccy = ct + pairCellH / 2
+                if (cstate === 0) {
+                    text("?", ccx, ccy + 2.6, 7.5, "#7E739E",
+                         "center", true)
+                } else {
+                    var shape = pairDeck[ci2]
+                    var scol = pairColors[shape]
+                    ctx.fillStyle = scol
+                    ctx.strokeStyle = scol
+                    if (shape === 0) {
+                        circle(ccx, ccy, 4.6, scol)
+                    } else if (shape === 1) {
+                        ctx.beginPath()
+                        ctx.moveTo(X(ccx), Y(ccy - 5))
+                        ctx.lineTo(X(ccx + 5), Y(ccy + 4.2))
+                        ctx.lineTo(X(ccx - 5), Y(ccy + 4.2))
+                        ctx.closePath()
+                        ctx.fill()
+                    } else if (shape === 2) {
+                        rr(ccx - 4.4, ccy - 4.4, ccx + 4.4, ccy + 4.4,
+                           1, scol)
+                    } else if (shape === 3) {
+                        ctx.beginPath()
+                        for (var sp2 = 0; sp2 < 10; sp2++) {
+                            var sang2 = -Math.PI / 2 + sp2 * Math.PI / 5
+                            var srad2 = sp2 % 2 === 0 ? 5.4 : 2.4
+                            var spx2 = X(ccx + Math.cos(sang2) * srad2)
+                            var spy2 = Y(ccy + Math.sin(sang2) * srad2)
+                            if (sp2 === 0) ctx.moveTo(spx2, spy2)
+                            else ctx.lineTo(spx2, spy2)
+                        }
+                        ctx.closePath()
+                        ctx.fill()
+                    } else if (shape === 4) {
+                        ctx.beginPath()
+                        ctx.moveTo(X(ccx), Y(ccy - 5.4))
+                        ctx.lineTo(X(ccx + 4.4), Y(ccy))
+                        ctx.lineTo(X(ccx), Y(ccy + 5.4))
+                        ctx.lineTo(X(ccx - 4.4), Y(ccy))
+                        ctx.closePath()
+                        ctx.fill()
+                    } else {
+                        rect(ccx - 1.6, ccy - 5.2, ccx + 1.6,
+                             ccy + 5.2, scol)
+                        rect(ccx - 5.2, ccy - 1.6, ccx + 5.2,
+                             ccy + 1.6, scol)
+                    }
+                }
+            }
+            text(String(score), 0, -34, 8, "#FFFFFF", "center", true)
+            text(pairFound + "/6", 27, -34, 5.5, "#B39DDB",
+                 "center", true)
+            if (state === "ready" && mode === "single")
+                text(qsTr("Find the pairs · tap to start"), 0, 40, 4.6,
+                     "#B39DDB", "center", false)
+            else
+                text(Math.floor(pairElapsed) + "s · "
+                     + pairFlips + qsTr(" flips"), 0, 40, 4.6,
+                     "#8E82B0", "center", false)
+        } else if (currentGame === "slice") {
+            ctx.fillStyle = sliceStun > 0 ? "#2A0E14" : "#171106"
+            ctx.fillRect(0, 0, w, h)
+            for (var fi = 0; fi < fruits.length; fi++) {
+                var fruit = fruits[fi]
+                if (fruit.bomb) {
+                    circle(fruit.x, fruit.y, 6, "#212121")
+                    circle(fruit.x - 2, fruit.y - 2, 1.8, "#616161")
+                    rect(fruit.x - 0.7, fruit.y - 8.6, fruit.x + 0.7,
+                         fruit.y - 5.6, "#8D6E63")
+                    circle(fruit.x, fruit.y - 9.2, 1.4, "#FF9800")
+                } else {
+                    circle(fruit.x, fruit.y, 6,
+                           fruitColors[fruit.color])
+                    circle(fruit.x - 2, fruit.y - 2, 1.9,
+                           "rgba(255,255,255,0.45)")
+                    ctx.fillStyle = "#66BB6A"
+                    ctx.beginPath()
+                    ctx.moveTo(X(fruit.x), Y(fruit.y - 5.6))
+                    ctx.lineTo(X(fruit.x + 4.2), Y(fruit.y - 8.4))
+                    ctx.lineTo(X(fruit.x + 1), Y(fruit.y - 4.6))
+                    ctx.closePath()
+                    ctx.fill()
+                }
+            }
+            for (var ppi = 0; ppi < sliceParticles.length; ppi++) {
+                var part = sliceParticles[ppi]
+                circle(part.x, part.y, 1.1, part.color)
+            }
+            if (sliceTrail.length > 1) {
+                ctx.lineWidth = 1.1 * u
+                ctx.strokeStyle = "rgba(255,255,255,0.9)"
+                ctx.beginPath()
+                for (var tli = 0; tli < sliceTrail.length; tli++) {
+                    var tp = sliceTrail[tli]
+                    if (tli === 0) ctx.moveTo(X(tp.x), Y(tp.y))
+                    else ctx.lineTo(X(tp.x), Y(tp.y))
+                }
+                ctx.stroke()
+            }
+            text(String(score), 0, -38, 9, "#FFFFFF", "center", true)
+            text(Math.ceil(sliceTimeLeft) + "s", 27, -38, 5.5,
+                 sliceTimeLeft < 8 ? "#EF5350" : "#FFCC80",
+                 "center", true)
+            if (sliceStun > 0)
+                text(qsTr("Bomb!"), 0, 0, 9, "#EF5350", "center", true)
+            if (state === "ready" && mode === "single")
+                text(qsTr("Swipe to slice · tap to start"), 0, 24, 4.8,
+                     "#FFCC80", "center", false)
+        } else if (currentGame === "stack") {
+            ctx.fillStyle = "#0B1220"
+            ctx.fillRect(0, 0, w, h)
+            rect(-50, 38 + stackCam, 50, 52, "#1A2436")
+            for (var sbi = 0; sbi < stackBlocks.length; sbi++) {
+                var blk = stackBlocks[sbi]
+                var btop = 38 - (sbi + 1) * 7 + stackCam
+                if (btop > 52) continue
+                rr(blk.x - blk.w / 2, btop, blk.x + blk.w / 2,
+                   btop + 6.4, 1.2,
+                   stackColors[sbi % stackColors.length])
+            }
+            for (var sfi = 0; sfi < stackFalling.length; sfi++) {
+                var fall = stackFalling[sfi]
+                rr(fall.x - fall.w / 2, fall.y, fall.x + fall.w / 2,
+                   fall.y + 6.4, 1.2, "#546E7A")
+            }
+            if (state !== "over") {
+                var moveTop = 38 - (stackBlocks.length + 1) * 7
+                              + stackCam
+                rr(stackX - stackW / 2, moveTop, stackX + stackW / 2,
+                   moveTop + 6.4, 1.2,
+                   stackColors[stackBlocks.length
+                               % stackColors.length])
+            }
+            text(String(score), 0, -38, 9, "#FFFFFF", "center", true)
+            if (stackFlashTimer > 0)
+                text(qsTr("Perfect!"), 0, -26, 7, "#FFD54F",
+                     "center", true)
+            if (state === "ready")
+                text(qsTr("Tap to drop · tap to start"), 0, 14, 4.8,
+                     "#90CAF9", "center", false)
+        } else if (currentGame === "dodge") {
+            ctx.fillStyle = "#101820"
+            ctx.fillRect(0, 0, w, h)
+            rect(-41, -52, 41, 52, "#232B33")
+            rect(-41, -52, -39, 52, "#FFCA28")
+            rect(39, -52, 41, 52, "#FFCA28")
+            for (var laneLine = -1; laneLine <= 1; laneLine += 2) {
+                for (var dashY = -56 + dodgeScroll; dashY < 52;
+                        dashY += 14)
+                    rect(laneLine * 13 - 0.6, dashY,
+                         laneLine * 13 + 0.6, dashY + 7, "#CFD8DC")
+            }
+            function car(cxCar, cyCar, color, isPlayer) {
+                rr(cxCar - 6, cyCar - 8, cxCar + 6, cyCar + 8, 2.4,
+                   color)
+                rr(cxCar - 4.4, cyCar - 3.4, cxCar + 4.4, cyCar + 2.6,
+                   1.6, "#10202E")
+                circle(cxCar - 6, cyCar - 5, 1.5, "#14181C")
+                circle(cxCar + 6, cyCar - 5, 1.5, "#14181C")
+                circle(cxCar - 6, cyCar + 5, 1.5, "#14181C")
+                circle(cxCar + 6, cyCar + 5, 1.5, "#14181C")
+                if (isPlayer) {
+                    circle(cxCar - 3.6, cyCar - 7.2, 1.2, "#FFF9C4")
+                    circle(cxCar + 3.6, cyCar - 7.2, 1.2, "#FFF9C4")
+                } else {
+                    circle(cxCar - 3.6, cyCar + 7.2, 1.2, "#EF5350")
+                    circle(cxCar + 3.6, cyCar + 7.2, 1.2, "#EF5350")
+                }
+            }
+            for (var tci = 0; tci < traffic.length; tci++) {
+                var tcar = traffic[tci]
+                car(tcar.x, tcar.y, trafficColors[tcar.color], false)
+            }
+            if (state !== "over")
+                car(dodgeX, 30, "#42A5F5", true)
+            text(String(score), 0, -40, 8, "#FFFFFF", "center", true)
+            if (state === "ready")
+                text(qsTr("Swipe or tap sides · tap to start"), 0, 8,
+                     4.8, "#B0BEC5", "center", false)
         }
 
         // Live leaderboard (multiplayer): panel x[-42,-4], rows
@@ -2569,8 +3402,14 @@ Application {
     }
     function gameOverTitle() {
         if (currentGame === "tap" || currentGame === "whack"
-                || currentGame === "catch")
+                || currentGame === "catch" || currentGame === "slice")
             return qsTr("Time!")
+        if (currentGame === "reaction")
+            return qsTr("Done!")
+        if (currentGame === "numbers")
+            return numNext > 16 ? qsTr("Cleared!") : qsTr("Time!")
+        if (currentGame === "pairs")
+            return pairFound >= 6 ? qsTr("Cleared!") : qsTr("Time!")
         if (currentGame === "pong")
             return score >= 5 ? qsTr("You win!") : qsTr("Game over")
         if (currentGame === "mines" && minesWon)
