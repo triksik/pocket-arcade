@@ -25,15 +25,13 @@ Scrollable menu, high scores saved per game, crown support on Wear OS
 
 ## Multiplayer (up to 6 watches)
 
-Same Wi-Fi network, no server, no account. One watch hosts a room,
-the others join from a discovery list. Everyone races the same game
-from the same seed — identical pipes, food, and targets — with a
-live leaderboard and ghost birds in Flappy. Wear OS and AsteroidOS
-watches can play in the same room. Protocol: [PROTOCOL.md](PROTOCOL.md).
-
-Notes: watches must be on the same subnet with AP/client isolation
-off (some guest networks block watch-to-watch traffic). It's a LAN
-party protocol — no authentication, by design.
+Local Bluetooth, no Wi-Fi, no server, no account. One watch hosts
+a room, the others join from a nearby-hosts list — watches just
+need to be within Bluetooth range. No pairing needed. Everyone
+races the same game from the same seed — identical pipes, food,
+and targets — with a live leaderboard and ghost birds in Flappy.
+Wear OS and AsteroidOS watches can play in the same room.
+Protocol: [PROTOCOL.md](PROTOCOL.md).
 
 ## Wear OS install (sideload)
 
@@ -57,8 +55,8 @@ needs JDK 17 + Android SDK platform 30/build-tools, see script header).
 
 QML app in [asteroid/](asteroid/) — AsteroidOS design language
 (PageHeader/ListItem/LayerStack) for menus, Canvas games, small C++
-UDP backend for multiplayer. Build/install notes and honest
+Bluetooth backend for multiplayer. Build/install notes and honest
 verification status in [asteroid/README.md](asteroid/README.md).
-It has not been compiled or run on hardware yet (no Qt/AsteroidOS
-SDK on the build VM); the Wear OS build and the shared protocol
-logic are tested, the QML is syntax/logic-checked only.
+It cross-compiles with the official AsteroidOS SDK (see
+tools/fetch-asteroid-deps.sh) but has not run on AsteroidOS
+hardware yet.

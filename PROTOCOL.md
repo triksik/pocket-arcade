@@ -1,28 +1,38 @@
 # Pocket Arcade multiplayer protocol (PA1)
 
-Cross-platform: Wear OS (Java) and AsteroidOS (QML + C++ UDP backend)
-speak exactly this. Transport is UDP on the local Wi-Fi network —
-no server, no account, no internet. All watches must be on the same
-LAN/subnet (AP/client isolation off). Bluetooth is not used: Wear OS
-and AsteroidOS have no common Bluetooth game transport, Wi-Fi is the
-one radio both sides share.
+Cross-platform: Wear OS (Java) and AsteroidOS (QML + C++ Bluetooth
+backend) speak exactly this. Transport is **Bluetooth Classic
+RFCOMM** — local only, no Wi-Fi, no server, no internet. Watches
+just need to be within Bluetooth range (~10 m).
 
 ## Transport
 
-- UDP port **47474**, broadcast to `255.255.255.255` plus unicast where noted.
-- Every packet is one UTF-8 text line, fields separated by `|`:
+- Service UUID **`9f3a2c10-7b4e-4d5a-9c1e-706163617263`** ("pacarc").
+- Host listens on an **insecure** RFCOMM socket (no pairing, no
+  bonding) and accepts up to **5 client connections** (6 players
+  total including the host). Clients connect to the host's UUID.
+- Discovery: clients scan for nearby Bluetooth devices and check
+  SDP for the Pocket Arcade UUID; hosts are listed by device name.
+  The host must be discoverable while its lobby is open.
+- Framing: newline-delimited UTF-8 text lines. Every packet is one
+  line, fields separated by `|`:
 
 ```
 PA1|<TYPE>|<room>|<playerId>|<name>|<payload...>
 ```
 
-- `room`: 4-digit code chosen by the host, shown in the lobby so players
-  can tell rooms apart. Discovery ignores room; everything else filters on it.
+- Routing: clients send everything to the host; the host relays
+  room traffic (STATE/FINISH with a trailing `|r`, ROSTER, START,
+  RESULT, ANNOUNCE) to every connected client. "Broadcast" below
+  means host→all-clients; a client's "broadcast" goes to the host.
+- `room`: 4-digit code chosen by the host, shown in the lobby so
+  players can tell rooms apart. Everything filters on it.
 - `playerId`: 6 lowercase hex chars, random per app launch.
 - `name`: short display name, no `|` characters, max 12 chars.
   Wear OS sends e.g. `TicWatch`, AsteroidOS sends e.g. `Asteroid`.
   A `#<slot>` suffix is added by UIs when names collide.
-- Max **6 players** per room including the host. A 7th join gets `FULL`.
+- Max **6 players** per room including the host. A 7th join gets
+  `FULL` (host still accepts the socket briefly to say so).
 
 ## Roles
 
@@ -36,17 +46,17 @@ only the live leaderboard/ghosts use the network.
 
 | Type | From | Payload | Meaning |
 |---|---|---|---|
-| `ANNOUNCE` | host, broadcast 1/s in lobby | `game\|count\|state` | Room discovery. `state` = `lobby` or `playing`. |
-| `JOIN` | client → host unicast | *(empty)* | Ask to join. Retried 1/s until WELCOME/FULL. |
-| `WELCOME` | host → client unicast | `slot\|game` | You're in. `slot` 0–5 (0 = host), decides your colour. |
-| `FULL` | host → client unicast | *(empty)* | Room already has 6 players. |
-| `ROSTER` | host, broadcast on change + 1/s in lobby | `game;slot:playerId:name;slot:playerId:name;…` | Authoritative player list. |
-| `START` | host, broadcast ×3 | `game\|seed\|delayMs` | Race starts in `delayMs` (3000). Seed feeds the shared RNG. |
-| `STATE` | everyone, broadcast 8/s while racing | `score\|alive\|aux` | Live progress. Host relays copies it receives with a trailing `|r` field so it never relays twice. |
-| `FINISH` | everyone, broadcast ×3 | `score` | I'm done (dead / time up / cleared). |
-| `RESULT` | host, broadcast ×3 | `slot:score;slot:score;…` | Final ranking, best first. |
-| `LEAVE` | anyone, broadcast | *(empty)* | Leaving the room. |
-| `PING` | client → host unicast 1/s in lobby | *(empty)* | Keeps roster entry alive. Host drops entries silent > 5 s in lobby. |
+| `ANNOUNCE` | host, to clients 1/s in lobby | `game\|count\|state` | Room discovery. `state` = `lobby` or `playing`. |
+| `JOIN` | client → host | *(empty)* | Ask to join. Retried 1/s until WELCOME/FULL. |
+| `WELCOME` | host → client | `slot\|game` | You're in. `slot` 0–5 (0 = host), decides your colour. |
+| `FULL` | host → client | *(empty)* | Room already has 6 players. |
+| `ROSTER` | host → all, on change + 1/s in lobby | `game;slot:playerId:name;slot:playerId:name;…` | Authoritative player list. |
+| `START` | host → all ×3 | `game\|seed\|delayMs` | Race starts in `delayMs` (3000). Seed feeds the shared RNG. |
+| `STATE` | everyone, 8/s while racing | `score\|alive\|aux` | Live progress. Host relays copies it receives with a trailing `|r` field so it never relays twice. |
+| `FINISH` | everyone ×3 | `score` | I'm done (dead / time up / cleared). |
+| `RESULT` | host → all ×3 | `slot:score;slot:score;…` | Final ranking, best first. |
+| `LEAVE` | anyone | *(empty)* | Leaving the room. |
+| `PING` | client → host 1/s in lobby | *(empty)* | Keeps roster entry alive. Host drops entries silent > 5 s in lobby. |
 
 `game` is one of `flappy`, `snake`, `breakout`, `tap`, `2048`,
 `simon`, `whack`, `catch` (the 8 race games; Pong, Mines, Blocks
@@ -57,7 +67,7 @@ snake = length, breakout = lives × 100 + bricks left, tap = 0.
 
 ## Race flow
 
-1. Host picks a game, opens a room, broadcasts `ANNOUNCE`.
+1. Host picks a game, opens a room (discoverable, listening).
 2. Joiners see rooms in a discovery list, tap one, send `JOIN`.
 3. Host assigns slots, broadcasts `ROSTER`. Lobby shows all players.
 4. Host taps Start → `START` with a random seed and 3 s countdown.
