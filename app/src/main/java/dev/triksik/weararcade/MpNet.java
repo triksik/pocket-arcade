@@ -1,11 +1,18 @@
 package dev.triksik.weararcade;
 
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.InterfaceAddress;
-import java.net.NetworkInterface;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothServerSocket;
+import android.bluetooth.BluetoothSocket;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.ParcelUuid;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,42 +21,60 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.UUID;
 
 /**
  * Pocket Arcade multiplayer, protocol PA1 (see PROTOCOL.md).
- * UDP broadcast on the LAN, host owns roster/start/results,
- * everyone simulates their own game from a shared seed.
- * Max 6 players per room. UI polls the public state each frame;
- * all collections are guarded by {@code lock}.
+ * Bluetooth Classic RFCOMM, local only: the host watch listens on an
+ * insecure socket (no pairing) and accepts up to 5 clients; clients
+ * discover hosts by service UUID and connect. Everyone simulates
+ * their own game from a shared seed. UI polls public state each
+ * frame; collections are guarded by {@code lock}.
  */
 class MpNet {
-    static final int PORT = 47474;
+    static final UUID SERVICE_UUID =
+            UUID.fromString("9f3a2c10-7b4e-4d5a-9c1e-706163617263");
     static final int MAX_PLAYERS = 6;
-
     static final int IDLE = 0, HOST = 1, JOINING = 2, CLIENT = 3;
 
     static class Player {
         String id, name;
         int slot;
-        InetAddress addr;
-        int port = PORT;
+        Conn conn;
         int score, aux;
         boolean alive = true, finished = false;
         long lastSeen;
     }
 
     static class RoomInfo {
-        String room, hostName, hostId, game;
+        String room = "", hostName, hostId = "", game = "";
         int count;
-        InetAddress addr;
-        int port = PORT;
+        BluetoothDevice device;
         long lastSeen;
     }
 
-    // Desktop test hooks (unset on Android): pa.port overrides the UDP
-    // port and pa.peers="127.0.0.1:47501,..." emulates broadcast with
-    // unicast, so several instances can play on one machine.
-    final int myPort = Integer.getInteger("pa.port", PORT);
+    /** One RFCOMM connection (host side: a client; client side: host). */
+    static class Conn {
+        BluetoothSocket socket;
+        OutputStream out;
+        String playerId = "";
+        volatile boolean open = true;
+
+        synchronized void send(String line) {
+            if (!open || out == null) return;
+            try {
+                out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            } catch (Exception e) {
+                close();
+            }
+        }
+
+        void close() {
+            open = false;
+            try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+        }
+    }
 
     final Object lock = new Object();
     final String myId;
@@ -61,8 +86,8 @@ class MpNet {
     volatile int mySlot = -1;
     volatile boolean roomFull = false;
     volatile boolean hostGone = false;
+    volatile String btError = "";
 
-    // Pending race start, consumed by the UI.
     volatile long pendingStartAt = 0;
     volatile long pendingSeed = 0;
     volatile String pendingGame = "";
@@ -71,19 +96,23 @@ class MpNet {
     final Map<String, RoomInfo> rooms = new LinkedHashMap<>();
     volatile List<Player> result = null;
 
-    private DatagramSocket socket;
-    private Thread rxThread, timerThread;
+    private final Context context;
+    private BluetoothAdapter adapter;
+    private BluetoothServerSocket serverSocket;
+    private final List<Conn> clientConns = new ArrayList<>();
+    private Conn hostConn;
+    private Thread timerThread;
     private volatile boolean running = false;
+    private boolean receiverRegistered = false;
     private String hostId = "";
-    private InetAddress hostAddr;
-    private int hostPort = PORT;
     private long lastAnnounce = 0, lastJoinTry = 0, lastPing = 0;
     private int startResends = 0;
     private String startMsg = "";
     private boolean racing = false;
     private final Random random = new Random();
 
-    MpNet(String name) {
+    MpNet(Context context, String name) {
+        this.context = context;
         myId = String.format("%06x", random.nextInt(0xFFFFFF));
         String clean = name == null ? "Watch" : name.replaceAll("[^A-Za-z0-9 ]", "").trim();
         if (clean.isEmpty()) clean = "Watch";
@@ -92,43 +121,132 @@ class MpNet {
 
     // ---------- lifecycle ----------
     synchronized void start() {
-        if (running) return;
-        try {
-            socket = new DatagramSocket(null);
-            socket.setReuseAddress(true);
-            socket.setBroadcast(true);
-            socket.bind(new InetSocketAddress(myPort));
-        } catch (Exception e) {
-            socket = null;
+        if (adapter == null) {
+            try {
+                adapter = BluetoothAdapter.getDefaultAdapter();
+            } catch (Exception e) {
+                adapter = null;
+            }
+        }
+        if (adapter == null) {
+            btError = "No Bluetooth on this watch";
             return;
         }
-        running = true;
-        rxThread = new Thread(new Runnable() {
-            @Override public void run() { receiveLoop(); }
-        }, "mp-rx");
-        rxThread.setDaemon(true);
-        rxThread.start();
-        timerThread = new Thread(new Runnable() {
-            @Override public void run() { timerLoop(); }
-        }, "mp-timer");
-        timerThread.setDaemon(true);
-        timerThread.start();
+        if (!adapter.isEnabled()) btError = "Bluetooth is off";
+        if (!receiverRegistered) {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(BluetoothDevice.ACTION_FOUND);
+            filter.addAction(BluetoothDevice.ACTION_UUID);
+            filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+            try {
+                context.registerReceiver(discoveryReceiver, filter);
+                receiverRegistered = true;
+            } catch (Exception ignored) {}
+        }
+        if (!running) {
+            running = true;
+            timerThread = new Thread(new Runnable() {
+                @Override public void run() { timerLoop(); }
+            }, "mp-timer");
+            timerThread.setDaemon(true);
+            timerThread.start();
+        }
     }
 
     synchronized void stop() {
         leave();
         running = false;
-        if (socket != null) socket.close();
-        socket = null;
+        if (receiverRegistered) {
+            try { context.unregisterReceiver(discoveryReceiver); } catch (Exception ignored) {}
+            receiverRegistered = false;
+        }
     }
 
     boolean isRunning() {
-        return running && socket != null;
+        return adapter != null && adapter.isEnabled();
+    }
+
+    // ---------- discovery (client side) ----------
+    private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context ctx, Intent intent) {
+            String action = intent.getAction();
+            if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+                BluetoothDevice device =
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (device == null) return;
+                ParcelUuid[] uuids = device.getUuids();
+                if (uuids != null && hasService(uuids)) {
+                    addRoom(device);
+                } else {
+                    try { device.fetchUuidsWithSdp(); } catch (Exception ignored) {}
+                }
+            } else if (BluetoothDevice.ACTION_UUID.equals(action)) {
+                BluetoothDevice device =
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                ParcelUuid[] uuids = (ParcelUuid[]) intent.getParcelableArrayExtra(
+                        BluetoothDevice.EXTRA_UUID);
+                if (device != null && uuids != null && hasService(uuids)) {
+                    addRoom(device);
+                }
+            } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
+                // keep scanning while the join list is open
+                if (mode == IDLE && discovering) startDiscovery();
+            }
+        }
+    };
+
+    private volatile boolean discovering = false;
+
+    private boolean hasService(ParcelUuid[] uuids) {
+        for (ParcelUuid u : uuids) {
+            if (SERVICE_UUID.equals(u.getUuid())) return true;
+        }
+        return false;
+    }
+
+    private void addRoom(BluetoothDevice device) {
+        String name;
+        try {
+            name = device.getName();
+        } catch (SecurityException e) {
+            name = null;
+        }
+        synchronized (lock) {
+            RoomInfo info = rooms.get(device.getAddress());
+            if (info == null) {
+                info = new RoomInfo();
+                info.device = device;
+                rooms.put(device.getAddress(), info);
+            }
+            info.hostName = name == null ? "Watch" : name;
+            info.lastSeen = System.currentTimeMillis();
+        }
+    }
+
+    void startDiscovery() {
+        start();
+        if (adapter == null || !adapter.isEnabled()) return;
+        discovering = true;
+        synchronized (lock) { rooms.clear(); }
+        try {
+            if (adapter.isDiscovering()) adapter.cancelDiscovery();
+            adapter.startDiscovery();
+        } catch (SecurityException e) {
+            btError = "Bluetooth permission needed";
+        }
+    }
+
+    void stopDiscovery() {
+        discovering = false;
+        try {
+            if (adapter != null && adapter.isDiscovering()) adapter.cancelDiscovery();
+        } catch (Exception ignored) {}
     }
 
     // ---------- room control ----------
     void hostRoom(String gameChoice) {
         start();
+        stopDiscovery();
         synchronized (lock) {
             mode = HOST;
             game = gameChoice;
@@ -147,8 +265,42 @@ class MpNet {
             me.lastSeen = System.currentTimeMillis();
             roster.put(myId, me);
         }
-        announce();
-        broadcastRoster();
+        // Be discoverable while the lobby is open.
+        if (context instanceof Activity) {
+            try {
+                Intent discoverable =
+                        new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+                discoverable.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
+                ((Activity) context).startActivity(discoverable);
+            } catch (Exception ignored) {}
+        }
+        Thread acceptThread = new Thread(new Runnable() {
+            @Override public void run() { acceptLoop(); }
+        }, "mp-accept");
+        acceptThread.setDaemon(true);
+        acceptThread.start();
+    }
+
+    private void acceptLoop() {
+        try {
+            serverSocket = adapter.listenUsingInsecureRfcommWithServiceRecord(
+                    "PocketArcade", SERVICE_UUID);
+        } catch (Exception e) {
+            btError = "Could not open Bluetooth server";
+            return;
+        }
+        while (mode == HOST && serverSocket != null) {
+            try {
+                BluetoothSocket socket = serverSocket.accept();
+                Conn conn = new Conn();
+                conn.socket = socket;
+                conn.out = socket.getOutputStream();
+                synchronized (lock) { clientConns.add(conn); }
+                startReader(conn);
+            } catch (Exception e) {
+                return; // server closed
+            }
+        }
     }
 
     void setGame(String gameChoice) {
@@ -159,15 +311,13 @@ class MpNet {
         }
     }
 
-    void joinRoom(RoomInfo info) {
+    void joinRoom(final RoomInfo info) {
         start();
+        stopDiscovery();
         synchronized (lock) {
             mode = JOINING;
-            room = info.room;
-            game = info.game;
-            hostId = info.hostId;
-            hostAddr = info.addr;
-            hostPort = info.port;
+            room = "";
+            hostId = "";
             mySlot = -1;
             roomFull = false;
             hostGone = false;
@@ -175,11 +325,30 @@ class MpNet {
             result = null;
             roster.clear();
         }
-        sendJoin();
+        Thread connectThread = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    BluetoothSocket socket =
+                            info.device.createInsecureRfcommSocketToServiceRecord(SERVICE_UUID);
+                    socket.connect();
+                    Conn conn = new Conn();
+                    conn.socket = socket;
+                    conn.out = socket.getOutputStream();
+                    hostConn = conn;
+                    startReader(conn);
+                    sendJoin();
+                } catch (Exception e) {
+                    btError = "Could not connect";
+                    hostGone = true;
+                }
+            }
+        }, "mp-connect");
+        connectThread.setDaemon(true);
+        connectThread.start();
     }
 
     void leave() {
-        if (mode != IDLE) sendBroadcast( msg("LEAVE", ""));
+        if (mode != IDLE) sendBroadcast(msg("LEAVE", ""));
         synchronized (lock) {
             mode = IDLE;
             room = "";
@@ -188,6 +357,13 @@ class MpNet {
             roster.clear();
             result = null;
         }
+        for (Conn c : new ArrayList<>(clientConns)) c.close();
+        clientConns.clear();
+        if (hostConn != null) hostConn.close();
+        hostConn = null;
+        try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
+        serverSocket = null;
+        stopDiscovery();
     }
 
     /** Host only: start the race for everyone. */
@@ -220,8 +396,7 @@ class MpNet {
             ranking = new ArrayList<>(roster.values());
         }
         Collections.sort(ranking, new Comparator<Player>() {
-            @Override
-            public int compare(Player a, Player b) {
+            @Override public int compare(Player a, Player b) {
                 if (a.finished != b.finished) return a.finished ? -1 : 1;
                 return Integer.compare(b.score, a.score);
             }
@@ -232,24 +407,19 @@ class MpNet {
             sb.append(p.slot).append(':').append(p.score);
         }
         String m = msg("RESULT", sb.toString());
-        for (int i = 0; i < 3; i++) sendBroadcast( m);
+        for (int i = 0; i < 3; i++) sendBroadcast(m);
         result = ranking;
     }
 
     void sendState(int score, boolean alive, int aux) {
         updateSelf(score, alive, aux, false);
-        String m = msg("STATE", score + "|" + (alive ? 1 : 0) + "|" + aux);
-        sendBroadcast( m);
-        if (mode == CLIENT && hostAddr != null) send(hostAddr, hostPort, m);
+        sendBroadcast(msg("STATE", score + "|" + (alive ? 1 : 0) + "|" + aux));
     }
 
     void sendFinish(int score) {
         updateSelf(score, false, 0, true);
         String m = msg("FINISH", String.valueOf(score));
-        for (int i = 0; i < 3; i++) {
-            sendBroadcast( m);
-            if (mode == CLIENT && hostAddr != null) send(hostAddr, hostPort, m);
-        }
+        for (int i = 0; i < 3; i++) sendBroadcast(m);
         maybeAutoResult();
     }
 
@@ -267,15 +437,17 @@ class MpNet {
     }
 
     List<Player> rosterList() {
-        synchronized (lock) {
-            List<Player> list = new ArrayList<>(roster.values());
-            Collections.sort(list, new Comparator<Player>() {
-                @Override public int compare(Player a, Player b) {
-                    return Integer.compare(a.slot, b.slot);
-                }
-            });
-            return list;
-        }
+        synchronized (lock) { return rosterListLocked(); }
+    }
+
+    private List<Player> rosterListLocked() {
+        List<Player> list = new ArrayList<>(roster.values());
+        Collections.sort(list, new Comparator<Player>() {
+            @Override public int compare(Player a, Player b) {
+                return Integer.compare(a.slot, b.slot);
+            }
+        });
+        return list;
     }
 
     List<RoomInfo> roomList() {
@@ -289,69 +461,21 @@ class MpNet {
         return "PA1|" + type + "|" + room + "|" + myId + "|" + myName + "|" + payload;
     }
 
-    /**
-     * Global broadcast plus every interface's subnet broadcast.
-     * Some Wi-Fi networks/APs drop 255.255.255.255 but pass the
-     * subnet broadcast, and vice versa — send to all of them.
-     */
-    private List<InetAddress> broadcastAddrs() {
-        List<InetAddress> addrs = new ArrayList<>();
-        try {
-            addrs.add(InetAddress.getByName("255.255.255.255"));
-        } catch (Exception ignored) {
-        }
-        try {
-            java.util.Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
-            while (ifaces.hasMoreElements()) {
-                NetworkInterface iface = ifaces.nextElement();
-                if (!iface.isUp() || iface.isLoopback()) continue;
-                for (InterfaceAddress ia : iface.getInterfaceAddresses()) {
-                    InetAddress b = ia.getBroadcast();
-                    if (b != null && !addrs.contains(b)) addrs.add(b);
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return addrs;
-    }
-
+    /** Host: to every client. Client: to the host (host relays). */
     private void sendBroadcast(String text) {
-        String peers = System.getProperty("pa.peers");
-        if (peers != null) {
-            for (String peer : peers.split(",")) {
-                String[] hp = peer.trim().split(":");
-                if (hp.length == 2) {
-                    try {
-                        send(InetAddress.getByName(hp[0]), Integer.parseInt(hp[1]), text);
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-            return;
-        }
-        for (InetAddress addr : broadcastAddrs()) send(addr, text);
-    }
-
-    private void send(InetAddress addr, String text) {
-        send(addr, PORT, text);
-    }
-
-    private void send(InetAddress addr, int port, String text) {
-        DatagramSocket s = socket;
-        if (s == null || addr == null) return;
-        try {
-            byte[] data = text.getBytes(StandardCharsets.UTF_8);
-            s.send(new DatagramPacket(data, data.length, addr, port));
-        } catch (Exception ignored) {
+        if (mode == HOST) {
+            List<Conn> conns;
+            synchronized (lock) { conns = new ArrayList<>(clientConns); }
+            for (Conn c : conns) c.send(text);
+        } else if (hostConn != null) {
+            hostConn.send(text);
         }
     }
 
     private void announce() {
         int count;
-        synchronized (lock) {
-            count = roster.size();
-        }
-        sendBroadcast( msg("ANNOUNCE",
+        synchronized (lock) { count = roster.size(); }
+        sendBroadcast(msg("ANNOUNCE",
                 game + "|" + count + "|" + (racing ? "playing" : "lobby")));
     }
 
@@ -362,40 +486,54 @@ class MpNet {
                 sb.append(';').append(p.slot).append(':').append(p.id).append(':').append(p.name);
             }
         }
-        sendBroadcast( msg("ROSTER", sb.toString()));
-    }
-
-    private List<Player> rosterListLocked() {
-        List<Player> list = new ArrayList<>(roster.values());
-        Collections.sort(list, new Comparator<Player>() {
-                @Override public int compare(Player a, Player b) {
-                    return Integer.compare(a.slot, b.slot);
-                }
-            });
-        return list;
+        sendBroadcast(msg("ROSTER", sb.toString()));
     }
 
     private void sendJoin() {
-        if (hostAddr != null) send(hostAddr, hostPort, msg("JOIN", ""));
+        if (hostConn != null) hostConn.send(msg("JOIN", ""));
         lastJoinTry = System.currentTimeMillis();
     }
 
-    private void receiveLoop() {
-        byte[] buf = new byte[2048];
-        while (running) {
-            try {
-                DatagramPacket packet = new DatagramPacket(buf, buf.length);
-                socket.receive(packet);
-                String text = new String(packet.getData(), 0, packet.getLength(),
-                        StandardCharsets.UTF_8);
-                handle(text, packet.getAddress(), packet.getPort());
-            } catch (Exception e) {
-                if (!running) return;
+    private void startReader(final Conn conn) {
+        Thread reader = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    BufferedReader in = new BufferedReader(new InputStreamReader(
+                            conn.socket.getInputStream(), StandardCharsets.UTF_8));
+                    String line;
+                    while (conn.open && (line = in.readLine()) != null) {
+                        handle(line.trim(), conn);
+                    }
+                } catch (Exception ignored) {
+                }
+                onConnClosed(conn);
             }
+        }, "mp-rx");
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    private void onConnClosed(Conn conn) {
+        conn.open = false;
+        if (mode == HOST) {
+            boolean changed = false;
+            synchronized (lock) {
+                clientConns.remove(conn);
+                if (!conn.playerId.isEmpty() && roster.remove(conn.playerId) != null) {
+                    changed = true;
+                }
+            }
+            if (changed) {
+                broadcastRoster();
+                maybeAutoResult();
+            }
+        } else if (conn == hostConn && mode != IDLE) {
+            hostGone = true;
+            racing = false;
         }
     }
 
-    private void handle(String text, InetAddress from, int fromPort) {
+    private void handle(String text, Conn from) {
         String[] f = text.split("\\|", -1);
         if (f.length < 6 || !"PA1".equals(f[0])) return;
         String type = f[1], msgRoom = f[2], senderId = f[3], senderName = f[4];
@@ -404,38 +542,29 @@ class MpNet {
 
         switch (type) {
             case "ANNOUNCE": {
-                if (mode == HOST) return;
-                if (f.length < 8) return;
-                synchronized (lock) {
-                    RoomInfo info = rooms.get(msgRoom + senderId);
-                    if (info == null) {
-                        info = new RoomInfo();
-                        info.room = msgRoom;
-                        info.hostId = senderId;
-                        rooms.put(msgRoom + senderId, info);
-                    }
-                    info.hostName = senderName;
-                    info.game = f[5];
-                    try { info.count = Integer.parseInt(f[6]); } catch (Exception ignored) {}
-                    info.addr = from;
-                    info.port = fromPort;
-                    info.lastSeen = now;
+                if (f.length >= 7 && (mode == CLIENT && msgRoom.equals(room)
+                        || mode == JOINING)) {
+                    // Joining client learns the room code from ANNOUNCE.
+                    room = msgRoom;
+                    hostId = senderId;
+                    game = f[5];
+                    if (mode == JOINING) sendJoin();
                 }
                 break;
             }
             case "JOIN": {
-                if (mode != HOST || !msgRoom.equals(room)) return;
+                if (mode != HOST) return;
                 synchronized (lock) {
                     Player existing = roster.get(senderId);
                     if (existing != null) {
-                        existing.addr = from;
-                        existing.port = fromPort;
+                        existing.conn = from;
                         existing.lastSeen = now;
-                        send(from, fromPort, msg("WELCOME", existing.slot + "|" + game));
+                        from.playerId = senderId;
+                        from.send(msg("WELCOME", existing.slot + "|" + game));
                         return;
                     }
                     if (roster.size() >= MAX_PLAYERS) {
-                        send(from, fromPort, msg("FULL", ""));
+                        from.send(msg("FULL", ""));
                         return;
                     }
                     boolean[] used = new boolean[MAX_PLAYERS];
@@ -446,24 +575,22 @@ class MpNet {
                     p.id = senderId;
                     p.name = senderName;
                     p.slot = slot;
-                    p.addr = from;
-                    p.port = fromPort;
+                    p.conn = from;
                     p.lastSeen = now;
                     roster.put(senderId, p);
-                    send(from, fromPort, msg("WELCOME", slot + "|" + game));
+                    from.playerId = senderId;
+                    from.send(msg("WELCOME", slot + "|" + game));
                 }
                 broadcastRoster();
                 announce();
                 break;
             }
             case "WELCOME": {
-                if (mode != JOINING || !msgRoom.equals(room)) return;
-                try {
-                    mySlot = Integer.parseInt(f[5]);
-                } catch (Exception ignored) {}
+                if (mode != JOINING) return;
+                room = msgRoom;
+                hostId = senderId;
+                try { mySlot = Integer.parseInt(f[5]); } catch (Exception ignored) {}
                 if (f.length > 6) game = f[6];
-                hostAddr = from;
-                hostPort = fromPort;
                 mode = CLIENT;
                 synchronized (lock) {
                     Player me = new Player();
@@ -476,12 +603,11 @@ class MpNet {
                 break;
             }
             case "FULL": {
-                if (mode == JOINING && msgRoom.equals(room)) roomFull = true;
+                if (mode == JOINING) roomFull = true;
                 break;
             }
             case "ROSTER": {
                 if (mode != CLIENT || !msgRoom.equals(room)) return;
-                // payload: game;slot:name;slot:name  (names have no ';' or ':')
                 String payload = joinFrom(f, 5);
                 String[] parts = payload.split(";");
                 if (parts.length > 0) game = parts[0];
@@ -506,7 +632,6 @@ class MpNet {
                         if (p == null) {
                             p = new Player();
                             p.slot = slot;
-                            p.id = pid;
                         }
                         p.name = name;
                         p.id = pid;
@@ -520,7 +645,7 @@ class MpNet {
             }
             case "START": {
                 if (mode != CLIENT || !msgRoom.equals(room) || f.length < 8) return;
-                if (pendingStartAt > now) return; // duplicate
+                if (pendingStartAt > now) return;
                 try {
                     pendingGame = f[5];
                     game = f[5];
@@ -544,7 +669,6 @@ class MpNet {
                 boolean relayed = f.length > 8 && "r".equals(f[8]);
                 synchronized (lock) {
                     Player p = roster.get(senderId);
-                    if (p == null) p = findByNameLocked(senderName);
                     if (p != null) {
                         try {
                             p.score = Integer.parseInt(f[5]);
@@ -554,9 +678,7 @@ class MpNet {
                         p.lastSeen = now;
                     }
                 }
-                if (mode == HOST && !relayed) {
-                    sendBroadcast( text + "|r");
-                }
+                if (mode == HOST && !relayed) sendBroadcast(text + "|r");
                 break;
             }
             case "FINISH": {
@@ -564,7 +686,6 @@ class MpNet {
                 boolean relayed = f.length > 6 && "r".equals(f[6]);
                 synchronized (lock) {
                     Player p = roster.get(senderId);
-                    if (p == null) p = findByNameLocked(senderName);
                     if (p != null) {
                         try { p.score = Integer.parseInt(f[5]); } catch (Exception ignored) {}
                         p.alive = false;
@@ -572,7 +693,7 @@ class MpNet {
                         p.lastSeen = now;
                     }
                 }
-                if (mode == HOST && !relayed) sendBroadcast( text + "|r");
+                if (mode == HOST && !relayed) sendBroadcast(text + "|r");
                 maybeAutoResult();
                 break;
             }
@@ -610,9 +731,7 @@ class MpNet {
             case "LEAVE": {
                 if (!msgRoom.equals(room)) return;
                 if (mode == HOST) {
-                    synchronized (lock) {
-                        roster.remove(senderId);
-                    }
+                    synchronized (lock) { roster.remove(senderId); }
                     broadcastRoster();
                     maybeAutoResult();
                 } else if (senderId.equals(hostId)) {
@@ -625,24 +744,11 @@ class MpNet {
                 if (mode != HOST || !msgRoom.equals(room)) return;
                 synchronized (lock) {
                     Player p = roster.get(senderId);
-                    if (p != null) {
-                        p.lastSeen = now;
-                        p.addr = from;
-                        p.port = fromPort;
-                    }
+                    if (p != null) p.lastSeen = now;
                 }
                 break;
             }
         }
-    }
-
-    private Player findByNameLocked(String name) {
-        // Clients know roster entries by slot, not id; STATE/FINISH carry
-        // the sender name, which is how a client matches them up.
-        for (Player p : roster.values()) {
-            if (p.name != null && p.name.equals(name) && !p.id.equals(myId)) return p;
-        }
-        return null;
     }
 
     private String joinFrom(String[] f, int start) {
@@ -674,19 +780,18 @@ class MpNet {
             }
             long now = System.currentTimeMillis();
             if (startResends > 0) {
-                sendBroadcast( startMsg);
+                sendBroadcast(startMsg);
                 startResends--;
             }
             if (mode == HOST && now - lastAnnounce > 1000) {
                 lastAnnounce = now;
                 announce();
                 if (!racing) {
-                    // prune silent lobby members
                     boolean changed = false;
                     synchronized (lock) {
                         List<String> drop = new ArrayList<>();
                         for (Player p : roster.values()) {
-                            if (!p.id.equals(myId) && now - p.lastSeen > 5000) drop.add(p.id);
+                            if (!p.id.equals(myId) && now - p.lastSeen > 8000) drop.add(p.id);
                         }
                         for (String id : drop) {
                             roster.remove(id);
@@ -700,15 +805,7 @@ class MpNet {
             if (mode == JOINING && now - lastJoinTry > 1000) sendJoin();
             if (mode == CLIENT && now - lastPing > 1000) {
                 lastPing = now;
-                if (hostAddr != null) send(hostAddr, hostPort, msg("PING", ""));
-            }
-            // prune stale rooms
-            synchronized (lock) {
-                List<String> drop = new ArrayList<>();
-                for (Map.Entry<String, RoomInfo> e : rooms.entrySet()) {
-                    if (now - e.getValue().lastSeen > 3500) drop.add(e.getKey());
-                }
-                for (String key : drop) rooms.remove(key);
+                if (hostConn != null) hostConn.send(msg("PING", ""));
             }
         }
     }

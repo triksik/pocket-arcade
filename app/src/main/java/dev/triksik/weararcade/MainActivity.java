@@ -8,7 +8,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -33,24 +32,11 @@ import java.util.Random;
  */
 public class MainActivity extends Activity {
     private ArcadeView view;
-    private WifiManager.MulticastLock multicastLock;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        // Broadcast UDP (multiplayer discovery) needs a multicast lock
-        // on many Wear OS builds or packets are filtered out.
-        try {
-            WifiManager wifi = (WifiManager) getApplicationContext()
-                    .getSystemService(Context.WIFI_SERVICE);
-            if (wifi != null) {
-                multicastLock = wifi.createMulticastLock("pocket-arcade");
-                multicastLock.setReferenceCounted(false);
-                multicastLock.acquire();
-            }
-        } catch (Exception ignored) {
-        }
         view = new ArcadeView(this);
         setContentView(view);
     }
@@ -69,8 +55,30 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (multicastLock != null && multicastLock.isHeld()) multicastLock.release();
+        view.shutdownNet();
         super.onDestroy();
+    }
+
+    /** Runtime Bluetooth permissions, requested when multiplayer opens. */
+    void requestBluetoothPermissions() {
+        java.util.List<String> needed = new java.util.ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 31) {
+            needed.add("android.permission.BLUETOOTH_SCAN");
+            needed.add("android.permission.BLUETOOTH_CONNECT");
+            needed.add("android.permission.BLUETOOTH_ADVERTISE");
+        } else {
+            needed.add("android.permission.ACCESS_FINE_LOCATION");
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (String perm : needed) {
+            if (checkSelfPermission(perm)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                missing.add(perm);
+            }
+        }
+        if (!missing.isEmpty()) {
+            requestPermissions(missing.toArray(new String[0]), 42);
+        }
     }
 
     @Override
@@ -162,7 +170,7 @@ class ArcadeView extends View {
     ArcadeView(Context context) {
         super(context);
         prefs = context.getSharedPreferences("arcade", Context.MODE_PRIVATE);
-        net = new MpNet(Build.MODEL);
+        net = new MpNet(context, Build.MODEL);
         vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -1859,9 +1867,16 @@ class ArcadeView extends View {
 
     // ---------- multiplayer ----------
     private void openMultiplayer() {
+        if (getContext() instanceof MainActivity) {
+            ((MainActivity) getContext()).requestBluetoothPermissions();
+        }
         net.start();
         mpStage = MP_HOME;
         screen = MP;
+    }
+
+    void shutdownNet() {
+        net.stop();
     }
 
     private String gameKey(int gameId) {
@@ -2035,7 +2050,7 @@ class ArcadeView extends View {
         switch (mpStage) {
             case MP_HOME:
                 text(c, "Multiplayer", 0, -33, 7.5f, Color.WHITE, Paint.Align.CENTER, true);
-                text(c, "same Wi-Fi · up to 6 watches", 0, -25, 4.2f,
+                text(c, "Bluetooth · up to 6 watches nearby", 0, -25, 4.2f,
                         0xFF9E9EB8, Paint.Align.CENTER, false);
                 drawButton(c, -17, 30, "Host a room", 0xFF7D5A2E);
                 drawButton(c, -1, 30, "Join a room", 0xFF2E5A7D);
@@ -2044,6 +2059,9 @@ class ArcadeView extends View {
                 break;
             case MP_HOST_LOBBY:
                 text(c, "Room " + net.room, 0, -35, 7.5f, Color.WHITE, Paint.Align.CENTER, true);
+                if (!net.btError.isEmpty()) {
+                    text(c, net.btError, 0, 34, 4.2f, 0xFFEF5350, Paint.Align.CENTER, false);
+                }
                 drawButton(c, -30, 30, "Game: " + gameName(mpGameChoice) + " ›", 0xFF26263A);
                 drawRoster(c, -9);
                 drawButton(c, 20, 28, "Start race", 0xFF2E7D32);
@@ -2052,15 +2070,17 @@ class ArcadeView extends View {
                 text(c, "Join room", 0, -35, 7.5f, Color.WHITE, Paint.Align.CENTER, true);
                 java.util.List<MpNet.RoomInfo> rooms = net.roomList();
                 if (rooms.isEmpty()) {
-                    text(c, "Looking for rooms…", 0, -8, 5.5f, Color.WHITE, Paint.Align.CENTER, true);
+                    text(c, "Looking for hosts…", 0, -8, 5.5f, Color.WHITE, Paint.Align.CENTER, true);
                     text(c, "host opens a room first,", 0, 2, 4.2f, 0xFF9E9EB8, Paint.Align.CENTER, false);
-                    text(c, "same Wi-Fi network", 0, 8.5f, 4.2f, 0xFF9E9EB8, Paint.Align.CENTER, false);
+                    text(c, "watches within Bluetooth range", 0, 8.5f, 4.2f, 0xFF9E9EB8, Paint.Align.CENTER, false);
+                    if (!net.btError.isEmpty()) {
+                        text(c, net.btError, 0, 16, 4.2f, 0xFFEF5350, Paint.Align.CENTER, false);
+                    }
                 } else {
                     float top = -27;
                     for (int i = 0; i < Math.min(4, rooms.size()); i++) {
                         MpNet.RoomInfo r = rooms.get(i);
-                        String label = r.hostName + " · " + gameName(gameIdFromKey(r.game))
-                                + " · " + r.count + "/6";
+                        String label = r.hostName;
                         drawButton(c, top, 34, label, 0xFF26263A);
                         top += 13.5f;
                     }
@@ -2143,6 +2163,7 @@ class ArcadeView extends View {
                     mpStage = MP_HOST_LOBBY;
                     buzz(20);
                 } else if (buttonHit(ux, uy, -1, 30)) {
+                    net.startDiscovery();
                     mpStage = MP_JOIN_LIST;
                     buzz(20);
                 }
