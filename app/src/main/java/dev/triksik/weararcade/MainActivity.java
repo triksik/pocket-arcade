@@ -100,7 +100,8 @@ class ArcadeView extends View {
     // Screens
     private static final int MENU = 0, FLAPPY = 1, SNAKE = 2, BREAKOUT = 3, TAP = 4, MP = 5,
             G2048 = 6, SIMON = 7, WHACK = 8, PONG = 9, CATCH = 10, MINES = 11,
-            BLOCKS = 12, ASTEROIDS = 13;
+            BLOCKS = 12, ASTEROIDS = 13, REACTION = 14, NUMBERS = 15, PAIRS = 16,
+            SLICE = 17, STACK = 18, DODGE = 19;
     // Per-game state
     private static final int READY = 0, PLAY = 1, OVER = 2;
 
@@ -294,6 +295,12 @@ class ArcadeView extends View {
             case MINES: resetMines(); break;
             case BLOCKS: resetBlocks(); break;
             case ASTEROIDS: resetAsteroids(); break;
+            case REACTION: resetReaction(); break;
+            case NUMBERS: resetNumbers(); break;
+            case PAIRS: resetPairs(); break;
+            case SLICE: resetSlice(); break;
+            case STACK: resetStack(); break;
+            case DODGE: resetDodge(); break;
         }
     }
 
@@ -312,6 +319,12 @@ class ArcadeView extends View {
             case CATCH: updateCatch(dt); break;
             case BLOCKS: updateBlocks(dt); break;
             case ASTEROIDS: updateAsteroids(dt); break;
+            case REACTION: updateReaction(dt); break;
+            case NUMBERS: updateNumbers(dt); break;
+            case PAIRS: updatePairs(dt); break;
+            case SLICE: updateSlice(dt); break;
+            case STACK: updateStack(dt); break;
+            case DODGE: updateDodge(dt); break;
         }
     }
 
@@ -333,6 +346,12 @@ class ArcadeView extends View {
             case MINES: drawMines(c); break;
             case BLOCKS: drawBlocks(c); break;
             case ASTEROIDS: drawAsteroids(c); break;
+            case REACTION: drawReaction(c); break;
+            case NUMBERS: drawNumbers(c); break;
+            case PAIRS: drawPairs(c); break;
+            case SLICE: drawSlice(c); break;
+            case STACK: drawStack(c); break;
+            case DODGE: drawDodge(c); break;
             case MP: drawMp(c); break;
         }
         if (mpRace && screen != MP && screen != MENU) drawLeaderboard(c);
@@ -358,18 +377,22 @@ class ArcadeView extends View {
     // ---------- menu ----------
     private static final String[] GAME_NAMES = {
             "Multiplayer", "Flappy", "Snake", "Breakout", "Tap Rush", "2048",
-            "Simon", "Whack-a-Mole", "Pong", "Star Catch", "Mines", "Blocks", "Asteroids"};
+            "Simon", "Whack-a-Mole", "Pong", "Star Catch", "Mines", "Blocks", "Asteroids",
+            "Reaction", "Number Rush", "Memory Pairs", "Fruit Slice", "Stack", "Lane Dodge"};
     private static final int[] GAME_IDS = {
             MP, FLAPPY, SNAKE, BREAKOUT, TAP, G2048, SIMON, WHACK, PONG, CATCH,
-            MINES, BLOCKS, ASTEROIDS};
+            MINES, BLOCKS, ASTEROIDS, REACTION, NUMBERS, PAIRS, SLICE, STACK, DODGE};
     private static final int[] GAME_COLORS = {
             0xFF7D5A2E, 0xFF2E7D6B, 0xFF33691E, 0xFF4A2E7D, 0xFF7D2E4A, 0xFF7D6B2E,
-            0xFF2E4A7D, 0xFF5A7D2E, 0xFF2E7D7D, 0xFF6B2E7D, 0xFF555566, 0xFF7D2E2E, 0xFF33334A};
+            0xFF2E4A7D, 0xFF5A7D2E, 0xFF2E7D7D, 0xFF6B2E7D, 0xFF555566, 0xFF7D2E2E, 0xFF33334A,
+            0xFF7D2E2E, 0xFF2E5A7D, 0xFF5A2E7D, 0xFF2E7D3A, 0xFF7D5A2E, 0xFF2E3A7D};
     // Indexed by game id; "" for MENU/MP.
     private static final String[] GAME_KEYS = {
             "", "flappy", "snake", "breakout", "tap", "", "2048", "simon",
-            "whack", "pong", "catch", "mines", "blocks", "asteroids"};
-    private static final int[] RACE_IDS = {FLAPPY, SNAKE, BREAKOUT, TAP, G2048, SIMON, WHACK, CATCH};
+            "whack", "pong", "catch", "mines", "blocks", "asteroids",
+            "reaction", "numbers", "pairs", "slice", "stack", "dodge"};
+    private static final int[] RACE_IDS = {FLAPPY, SNAKE, BREAKOUT, TAP, G2048, SIMON, WHACK, CATCH,
+            REACTION, NUMBERS, PAIRS, SLICE};
 
     private float menuScroll = 0f;
 
@@ -483,6 +506,36 @@ class ArcadeView extends View {
             case ASTEROIDS:
                 circle(c, x + 1.5f, y - 1.5f, 2.8f, 0xFF8D8DA3);
                 circle(c, x - 2.5f, y + 2.5f, 1.8f, 0xFF6E6E88);
+                break;
+            case REACTION:
+                circle(c, x, y, 4f, 0xFF2E7D32);
+                text(c, "!", x, y + 2.4f, 6.5f, Color.WHITE, Paint.Align.CENTER, true);
+                break;
+            case NUMBERS:
+                roundRect(c, x - 4.2f, y - 4.2f, x + 4.2f, y + 4.2f, 1.5f, 0xFF26263A);
+                text(c, "7", x, y + 2.4f, 6.5f, 0xFFFFD54F, Paint.Align.CENTER, true);
+                break;
+            case PAIRS:
+                roundRect(c, x - 4.6f, y - 3.6f, x - 0.4f, y + 3.6f, 1.2f, 0xFF2E4A7D);
+                roundRect(c, x + 0.4f, y - 3.6f, x + 4.6f, y + 3.6f, 1.2f, 0xFFF2F2F7);
+                circle(c, x + 2.5f, y, 1.6f, 0xFFEF5350);
+                break;
+            case SLICE:
+                circle(c, x - 1.2f, y + 0.6f, 3.6f, 0xFFFF9800);
+                circle(c, x + 2.6f, y - 2.8f, 2f, 0xFFEF5350);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(0.9f * u);
+                paint.setColor(Color.WHITE);
+                c.drawLine(X(x - 4.6f), Y(y + 4.4f), X(x + 4.8f), Y(y - 4.6f), paint);
+                break;
+            case STACK:
+                roundRect(c, x - 4.6f, y + 1.6f, x + 4.6f, y + 4.2f, 0.8f, 0xFF42A5F5);
+                roundRect(c, x - 3.4f, y - 1.2f, x + 3.4f, y + 1.4f, 0.8f, 0xFF66BB6A);
+                roundRect(c, x - 2.2f, y - 4f, x + 2.2f, y - 1.4f, 0.8f, 0xFFFFCA28);
+                break;
+            case DODGE:
+                roundRect(c, x - 3.2f, y - 4.6f, x + 3.2f, y + 4.6f, 1.6f, 0xFF42A5F5);
+                roundRect(c, x - 2.2f, y - 2f, x + 2.2f, y + 1.8f, 1f, 0xFF1C2A3A);
                 break;
             case TAP:
                 circle(c, x, y, 4f, 0xFFEF5350);
@@ -1865,6 +1918,765 @@ class ArcadeView extends View {
         }
     }
 
+    // ---------- Reaction ----------
+    private int reactRound, reactTotalMs, reactPhase; // 0 wait, 1 green, 2 flash
+    private float reactTimer, reactGreenElapsed;
+    private String reactMsg = "";
+
+    private void resetReaction() {
+        reactRound = 0;
+        reactTotalMs = 0;
+        reactPhase = 0;
+        reactTimer = 0;
+        reactGreenElapsed = 0;
+        reactMsg = "";
+    }
+
+    private void beginReaction() {
+        state = PLAY;
+        score = 5000;
+        startReactRound();
+    }
+
+    private void startReactRound() {
+        reactPhase = 0;
+        // Seeded: exactly one float per round.
+        reactTimer = (1200f + nextGameFloat() * 2800f) / 1000f;
+    }
+
+    private void endReactRound(int ms, String msg) {
+        reactTotalMs += ms;
+        reactRound++;
+        score = Math.max(0, 5000 - reactTotalMs);
+        reactMsg = msg;
+        reactPhase = 2;
+        reactTimer = 0.9f;
+    }
+
+    private void updateReaction(float dt) {
+        if (state != PLAY) return;
+        if (reactPhase == 0) {
+            reactTimer -= dt;
+            if (reactTimer <= 0) {
+                reactPhase = 1;
+                reactGreenElapsed = 0;
+                buzz(30);
+            }
+        } else if (reactPhase == 1) {
+            reactGreenElapsed += dt;
+            if (reactGreenElapsed >= 2f) {
+                buzz(80);
+                endReactRound(2000, "Too slow! +2000ms");
+            }
+        } else {
+            reactTimer -= dt;
+            if (reactTimer <= 0) {
+                if (reactRound >= 5) gameOver();
+                else startReactRound();
+            }
+        }
+    }
+
+    private void reactionTap() {
+        if (reactPhase == 0) {
+            buzz(80);
+            endReactRound(1000, "Too soon! +1000ms");
+        } else if (reactPhase == 1) {
+            int ms = Math.round(reactGreenElapsed * 1000f);
+            buzz(20);
+            endReactRound(ms, ms + " ms");
+        }
+    }
+
+    private void drawReaction(Canvas c) {
+        int bg = 0xFF0B0B14;
+        if (state == PLAY && reactPhase == 0) bg = 0xFF8E2323;
+        else if (state == PLAY && reactPhase == 1) bg = 0xFF2E7D32;
+        fill(bg);
+        c.drawRect(0, 0, w, h, paint);
+        text(c, "Round " + Math.min(5, reactRound + (state == PLAY && reactPhase < 2 ? 1 : 0))
+                        + " / 5", 0, -38, 5.5f, 0xCCFFFFFF, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Reaction", 0, -8, 9, Color.WHITE, Paint.Align.CENTER, true);
+            text(c, "Tap when it turns green", 0, 4, 5, 0xFFB0B0D8,
+                    Paint.Align.CENTER, false);
+            text(c, "5 rounds · tap to start", 0, 13, 4.6f, 0xFF8E8EA8,
+                    Paint.Align.CENTER, false);
+        } else if (state == PLAY) {
+            if (reactPhase == 0) {
+                text(c, "Wait for green…", 0, 3, 8, Color.WHITE,
+                        Paint.Align.CENTER, true);
+            } else if (reactPhase == 1) {
+                text(c, "TAP!", 0, 6, 14, Color.WHITE, Paint.Align.CENTER, true);
+            } else {
+                text(c, reactMsg, 0, -2, 8, 0xFFFFD54F, Paint.Align.CENTER, true);
+                text(c, "Total " + reactTotalMs + " ms", 0, 9, 5.5f,
+                        0xFFB0B0C0, Paint.Align.CENTER, false);
+            }
+        } else if (state == OVER) {
+            drawOverlay(c, reactTotalMs + " ms",
+                    mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Number Rush ----------
+    private final int[] numGrid = new int[16];
+    private int numNext, numWrongIdx;
+    private float numElapsed, numWrongTimer;
+
+    private void resetNumbers() {
+        for (int i = 0; i < 16; i++) numGrid[i] = i + 1;
+        // Seeded Fisher-Yates from the end: exactly 15 floats.
+        for (int i = 15; i >= 1; i--) {
+            int j = (int) (nextGameFloat() * (i + 1)) % (i + 1);
+            int tmp = numGrid[i];
+            numGrid[i] = numGrid[j];
+            numGrid[j] = tmp;
+        }
+        numNext = 1;
+        numElapsed = 0;
+        numWrongIdx = -1;
+        numWrongTimer = 0;
+    }
+
+    private void updateNumbers(float dt) {
+        if (state != PLAY) return;
+        numElapsed += dt;
+        if (numWrongTimer > 0) numWrongTimer -= dt;
+        if (numElapsed >= 90f) {
+            numElapsed = 90f;
+            score = (numNext - 1) * 100;
+            gameOver();
+        }
+    }
+
+    private void numbersTap(float ux, float uy) {
+        int col = (int) ((ux + 36f) / 18f);
+        int row = (int) ((uy + 32f) / 18f);
+        if (col < 0 || col > 3 || row < 0 || row > 3) return;
+        int idx = row * 4 + col;
+        int v = numGrid[idx];
+        if (v < numNext) return; // already tapped
+        if (v == numNext) {
+            numNext++;
+            score = (numNext - 1) * 100;
+            buzz(15);
+            if (numNext > 16) {
+                int elapsedMs = Math.round(numElapsed * 1000f);
+                score = 1600 + Math.max(0, 90000 - elapsedMs) / 100;
+                gameOver();
+            }
+        } else {
+            numWrongIdx = idx;
+            numWrongTimer = 0.35f;
+            buzz(60);
+        }
+    }
+
+    private void drawNumbers(Canvas c) {
+        fill(0xFF0B0B14);
+        c.drawRect(0, 0, w, h, paint);
+        for (int i = 0; i < 16; i++) {
+            float left = -36f + (i % 4) * 18f;
+            float top = -32f + (i / 4) * 18f;
+            int v = numGrid[i];
+            boolean tapped = v < numNext;
+            int cellColor = tapped ? 0xFF14141F : 0xFF26263A;
+            if (i == numWrongIdx && numWrongTimer > 0) cellColor = 0xFF7D2E2E;
+            roundRect(c, left + 0.9f, top + 0.9f, left + 17.1f, top + 17.1f,
+                    3, cellColor);
+            if (v == numNext && state == PLAY) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(0.55f * u);
+                paint.setColor(0xFFFFD54F);
+                rect.set(X(left + 0.9f), Y(top + 0.9f), X(left + 17.1f), Y(top + 17.1f));
+                c.drawRoundRect(rect, 3 * u, 3 * u, paint);
+            }
+            text(c, String.valueOf(v), left + 9, top + 12.2f, 7.5f,
+                    tapped ? 0xFF44445A : Color.WHITE, Paint.Align.CENTER, true);
+        }
+        text(c, "Next " + Math.min(16, numNext), -24, -40, 6,
+                Color.WHITE, Paint.Align.CENTER, true);
+        text(c, String.valueOf((int) numElapsed) + "s", 26, -40, 6,
+                0xFFFFD54F, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Tap 1 to 16 in order", 0, 46, 4.6f, 0xFF9E9EB8,
+                    Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, numNext > 16 ? "Finished!" : "Time!",
+                    mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Memory Pairs ----------
+    private final int[] pairDeck = new int[12];
+    private final boolean[] pairMatched = new boolean[12];
+    private int pairFirst, pairSecond, pairsFound, pairFlips;
+    private float pairElapsed, pairLockTimer;
+    private static final int[] PAIR_COLORS = {
+            0xFFEF5350, 0xFF42A5F5, 0xFFFFCA28, 0xFF66BB6A, 0xFFAB47BC, 0xFFFF9800};
+
+    private void resetPairs() {
+        for (int i = 0; i < 12; i++) {
+            pairDeck[i] = i / 2;
+            pairMatched[i] = false;
+        }
+        // Seeded Fisher-Yates from the end: exactly 11 floats.
+        for (int i = 11; i >= 1; i--) {
+            int j = (int) (nextGameFloat() * (i + 1)) % (i + 1);
+            int tmp = pairDeck[i];
+            pairDeck[i] = pairDeck[j];
+            pairDeck[j] = tmp;
+        }
+        pairFirst = -1;
+        pairSecond = -1;
+        pairsFound = 0;
+        pairFlips = 0;
+        pairElapsed = 0;
+        pairLockTimer = 0;
+    }
+
+    private void updatePairScore() {
+        score = Math.max(0, pairsFound * 200 - pairFlips * 5);
+    }
+
+    private void updatePairs(float dt) {
+        if (state != PLAY) return;
+        pairElapsed += dt;
+        if (pairLockTimer > 0) {
+            pairLockTimer -= dt;
+            if (pairLockTimer <= 0) {
+                pairFirst = -1;
+                pairSecond = -1;
+            }
+        }
+        if (pairElapsed >= 120f) {
+            pairElapsed = 120f;
+            updatePairScore();
+            gameOver();
+        }
+    }
+
+    private void pairsTap(float ux, float uy) {
+        if (pairLockTimer > 0) return;
+        int col = (int) ((ux + 36f) / 18f);
+        int row = (int) ((uy + 30f) / 23f);
+        if (col < 0 || col > 3 || row < 0 || row > 2) return;
+        int idx = row * 4 + col;
+        if (pairMatched[idx] || idx == pairFirst) return;
+        pairFlips++;
+        buzz(15);
+        if (pairFirst < 0) {
+            pairFirst = idx;
+        } else {
+            pairSecond = idx;
+            if (pairDeck[pairFirst] == pairDeck[pairSecond]) {
+                pairMatched[pairFirst] = true;
+                pairMatched[pairSecond] = true;
+                pairsFound++;
+                pairFirst = -1;
+                pairSecond = -1;
+                buzz(30);
+                updatePairScore();
+                if (pairsFound >= 6) {
+                    int elapsedMs = Math.round(pairElapsed * 1000f);
+                    score += Math.max(0, 120000 - elapsedMs) / 200;
+                    gameOver();
+                    return;
+                }
+            } else {
+                pairLockTimer = 0.7f;
+            }
+        }
+        updatePairScore();
+    }
+
+    private void drawPairShape(Canvas c, int shape, float x, float y, int color) {
+        android.graphics.Path path = new android.graphics.Path();
+        switch (shape) {
+            case 0: // circle
+                circle(c, x, y, 4.6f, color);
+                break;
+            case 1: // triangle
+                path.moveTo(X(x), Y(y - 5.2f));
+                path.lineTo(X(x + 5f), Y(y + 4.2f));
+                path.lineTo(X(x - 5f), Y(y + 4.2f));
+                path.close();
+                fill(color);
+                c.drawPath(path, paint);
+                break;
+            case 2: // square
+                roundRect(c, x - 4.4f, y - 4.4f, x + 4.4f, y + 4.4f, 1, color);
+                break;
+            case 3: // star
+                for (int i = 0; i < 10; i++) {
+                    double a = -Math.PI / 2 + i * Math.PI / 5;
+                    float r = i % 2 == 0 ? 5.6f : 2.4f;
+                    float px = x + (float) Math.cos(a) * r;
+                    float py = y + (float) Math.sin(a) * r;
+                    if (i == 0) path.moveTo(X(px), Y(py));
+                    else path.lineTo(X(px), Y(py));
+                }
+                path.close();
+                fill(color);
+                c.drawPath(path, paint);
+                break;
+            case 4: // diamond
+                path.moveTo(X(x), Y(y - 5.6f));
+                path.lineTo(X(x + 4.2f), Y(y));
+                path.lineTo(X(x), Y(y + 5.6f));
+                path.lineTo(X(x - 4.2f), Y(y));
+                path.close();
+                fill(color);
+                c.drawPath(path, paint);
+                break;
+            default: // cross
+                roundRect(c, x - 1.8f, y - 5.2f, x + 1.8f, y + 5.2f, 0.8f, color);
+                roundRect(c, x - 5.2f, y - 1.8f, x + 5.2f, y + 1.8f, 0.8f, color);
+                break;
+        }
+    }
+
+    private void drawPairs(Canvas c) {
+        fill(0xFF0B0B14);
+        c.drawRect(0, 0, w, h, paint);
+        for (int i = 0; i < 12; i++) {
+            float left = -36f + (i % 4) * 18f;
+            float top = -30f + (i / 4) * 23f;
+            boolean faceUp = pairMatched[i] || i == pairFirst || i == pairSecond;
+            roundRect(c, left + 1f, top + 1f, left + 17f, top + 21f, 3,
+                    faceUp ? 0xFFF2F2F7 : 0xFF2E4A7D);
+            if (faceUp) {
+                drawPairShape(c, pairDeck[i], left + 9, top + 11,
+                        PAIR_COLORS[pairDeck[i]]);
+            } else {
+                circle(c, left + 9, top + 11, 2.2f, 0xFF7FA8D8);
+                circle(c, left + 9, top + 11, 4.2f, 0x33000000);
+                circle(c, left + 9, top + 11, 2.2f, 0xFF7FA8D8);
+            }
+        }
+        text(c, pairsFound + " / 6", -24, -38, 6.5f, Color.WHITE,
+                Paint.Align.CENTER, true);
+        text(c, String.valueOf((int) pairElapsed) + "s", 26, -38, 6,
+                0xFFFFD54F, Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Find the 6 pairs", 0, 46, 4.6f, 0xFF9E9EB8,
+                    Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, pairsFound >= 6 ? "All pairs!" : "Time!",
+                    mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Fruit Slice ----------
+    // {x, y, vx, vy, bomb(0/1), colourIdx}
+    private final ArrayList<float[]> fruits = new ArrayList<>();
+    // {x, y, vx, vy, life, colour}
+    private final ArrayList<float[]> sliceParticles = new ArrayList<>();
+    // {x, y, life}
+    private final ArrayList<float[]> sliceTrail = new ArrayList<>();
+    private float sliceTimeLeft, sliceSpawnTimer, sliceStun, sliceFlash;
+    private static final int[] FRUIT_COLORS = {
+            0xFFEF5350, 0xFFFF9800, 0xFFFFCA28, 0xFF66BB6A, 0xFFAB47BC};
+
+    private void resetSlice() {
+        fruits.clear();
+        sliceParticles.clear();
+        sliceTrail.clear();
+        sliceTimeLeft = 45f;
+        sliceSpawnTimer = 0.7f;
+        sliceStun = 0;
+        sliceFlash = 0;
+    }
+
+    private void spawnFruit() {
+        // Seeded: exactly 4 floats per spawn, in this order.
+        float x = -40f + nextGameFloat() * 80f;
+        float vx = -18f + nextGameFloat() * 36f;
+        float vy = -(62f + nextGameFloat() * 22f);
+        float kind = nextGameFloat();
+        boolean bomb = kind < 0.18f;
+        int colourIdx = (int) (kind * 10f) % 5;
+        fruits.add(new float[]{x, 52f, vx, vy, bomb ? 1 : 0, colourIdx});
+    }
+
+    private void updateSlice(float dt) {
+        if (state != PLAY) return;
+        sliceTimeLeft -= dt;
+        if (sliceTimeLeft <= 0) {
+            sliceTimeLeft = 0;
+            gameOver();
+            return;
+        }
+        if (sliceStun > 0) sliceStun -= dt;
+        if (sliceFlash > 0) sliceFlash -= dt;
+        sliceSpawnTimer -= dt;
+        while (sliceSpawnTimer <= 0) {
+            spawnFruit();
+            sliceSpawnTimer += 0.7f;
+        }
+        for (int i = fruits.size() - 1; i >= 0; i--) {
+            float[] f = fruits.get(i);
+            f[3] += 55f * dt; // gravity
+            f[0] += f[2] * dt;
+            f[1] += f[3] * dt;
+            if (f[1] > 60f && f[3] > 0) fruits.remove(i);
+        }
+        for (int i = sliceParticles.size() - 1; i >= 0; i--) {
+            float[] p = sliceParticles.get(i);
+            p[4] -= dt;
+            if (p[4] <= 0) {
+                sliceParticles.remove(i);
+            } else {
+                p[3] += 55f * dt;
+                p[0] += p[2] * dt;
+                p[1] += p[3] * dt;
+            }
+        }
+        for (int i = sliceTrail.size() - 1; i >= 0; i--) {
+            sliceTrail.get(i)[2] -= dt;
+            if (sliceTrail.get(i)[2] <= 0) sliceTrail.remove(i);
+        }
+    }
+
+    private float segmentDist(float px, float py, float x1, float y1,
+                              float x2, float y2) {
+        float dx = x2 - x1, dy = y2 - y1;
+        float len2 = dx * dx + dy * dy;
+        float t = len2 == 0 ? 0
+                : Math.max(0f, Math.min(1f, ((px - x1) * dx + (py - y1) * dy) / len2));
+        float qx = x1 + t * dx, qy = y1 + t * dy;
+        return (float) Math.hypot(px - qx, py - qy);
+    }
+
+    private void sliceDrag(float ux, float uy) {
+        if (sliceStun > 0) return;
+        sliceTrail.add(new float[]{ux, uy, 0.22f});
+        if (sliceTrail.size() > 24) sliceTrail.remove(0);
+        for (int i = fruits.size() - 1; i >= 0; i--) {
+            float[] f = fruits.get(i);
+            if (segmentDist(f[0], f[1], lastUX, lastUY, ux, uy) < 8f) {
+                fruits.remove(i);
+                if (f[4] == 1) {
+                    score = Math.max(0, score - 30);
+                    sliceStun = 1f;
+                    sliceFlash = 0.35f;
+                    sliceTrail.clear();
+                    buzz(120);
+                    return;
+                }
+                score += 10;
+                buzz(10);
+                int colour = FRUIT_COLORS[(int) f[5]];
+                for (int k = 0; k < 10; k++) {
+                    double a = random.nextFloat() * Math.PI * 2;
+                    float sp = 12f + random.nextFloat() * 26f;
+                    sliceParticles.add(new float[]{f[0], f[1],
+                            (float) Math.cos(a) * sp, (float) Math.sin(a) * sp - 8f,
+                            0.55f, colour});
+                }
+            }
+        }
+    }
+
+    private void drawSlice(Canvas c) {
+        fill(sliceFlash > 0 ? 0xFF4A0E0E : 0xFF101A12);
+        c.drawRect(0, 0, w, h, paint);
+        for (float[] f : fruits) {
+            if (f[4] == 1) {
+                circle(c, f[0], f[1], 6, 0xFF22222E);
+                circle(c, f[0] - 2, f[1] - 2, 1.6f, 0xFF8E8EA8);
+                text(c, "✸", f[0] + 3.5f, f[1] - 3.5f, 5, 0xFFFF9800,
+                        Paint.Align.CENTER, true);
+            } else {
+                int colour = FRUIT_COLORS[(int) f[5]];
+                circle(c, f[0], f[1], 6, colour);
+                circle(c, f[0] - 2, f[1] - 2, 1.7f, 0x66FFFFFF);
+                circle(c, f[0] + 1.5f, f[1] - 6.2f, 1.8f, 0xFF2E7D32);
+            }
+        }
+        for (float[] p : sliceParticles) {
+            circle(c, p[0], p[1], 1.1f, (int) p[5]);
+        }
+        if (sliceTrail.size() > 1) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.1f * u);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(0xCCFFFFFF);
+            for (int i = 1; i < sliceTrail.size(); i++) {
+                float[] a = sliceTrail.get(i - 1);
+                float[] b = sliceTrail.get(i);
+                c.drawLine(X(a[0]), Y(a[1]), X(b[0]), Y(b[1]), paint);
+            }
+        }
+        text(c, String.valueOf(score), -24, -38, 8, Color.WHITE,
+                Paint.Align.CENTER, true);
+        text(c, String.valueOf((int) Math.ceil(sliceTimeLeft)), 24, -38, 8,
+                0xFFFFD54F, Paint.Align.CENTER, true);
+        if (sliceStun > 0 && state == PLAY) {
+            text(c, "Bomb! -30", 0, 0, 8, 0xFFEF5350, Paint.Align.CENTER, true);
+        }
+        if (state == READY) {
+            text(c, "Swipe to slice fruit", 0, -6, 6, Color.WHITE,
+                    Paint.Align.CENTER, true);
+            text(c, "avoid the bombs", 0, 3, 4.8f, 0xFFA5D6A7,
+                    Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Time!", mpRace ? "tap for standings" : "tap to retry");
+        }
+    }
+
+    // ---------- Stack ----------
+    private final ArrayList<float[]> tower = new ArrayList<>(); // {left, width}
+    // {left, top, width, vy}
+    private final ArrayList<float[]> stackFalling = new ArrayList<>();
+    private float stackX, stackW, stackDir, stackCam, stackPerfectTimer;
+    private int stackFloors, stackPerfects;
+    private static final int[] STACK_COLORS = {
+            0xFF42A5F5, 0xFF66BB6A, 0xFFFFCA28, 0xFFEF5350, 0xFFAB47BC, 0xFFFF9800};
+
+    private void resetStack() {
+        tower.clear();
+        tower.add(new float[]{-22f, 44f}); // base
+        stackFalling.clear();
+        stackW = 44f;
+        stackDir = random.nextBoolean() ? 1 : -1;
+        stackX = stackDir > 0 ? -44f : 44f - stackW;
+        stackCam = 0;
+        stackFloors = 0;
+        stackPerfects = 0;
+        stackPerfectTimer = 0;
+    }
+
+    private float stackSpeed() {
+        return Math.min(78f, 34f + stackFloors * 2.2f);
+    }
+
+    private void updateStack(float dt) {
+        for (int i = stackFalling.size() - 1; i >= 0; i--) {
+            float[] f = stackFalling.get(i);
+            f[3] += 120f * dt;
+            f[1] += f[3] * dt;
+            if (f[1] > 60f) stackFalling.remove(i);
+        }
+        if (state != PLAY) return;
+        if (stackPerfectTimer > 0) stackPerfectTimer -= dt;
+        stackX += stackDir * stackSpeed() * dt;
+        if (stackX < -44f) {
+            stackX = -44f;
+            stackDir = 1;
+        } else if (stackX > 44f - stackW) {
+            stackX = 44f - stackW;
+            stackDir = -1;
+        }
+        float camTarget = Math.max(0f, tower.size() * 7f - 28f);
+        stackCam += (camTarget - stackCam) * Math.min(1f, dt * 6f);
+    }
+
+    private void dropStack() {
+        float[] top = tower.get(tower.size() - 1);
+        float blockTopY = 38f - tower.size() * 7f + stackCam;
+        float overlapL = Math.max(stackX, top[0]);
+        float overlapR = Math.min(stackX + stackW, top[0] + top[1]);
+        if (overlapR <= overlapL) {
+            stackFalling.add(new float[]{stackX, blockTopY, stackW, 0});
+            gameOver();
+            return;
+        }
+        float newLeft, newW;
+        if (Math.abs(stackX - top[0]) <= 1.5f) {
+            newLeft = top[0];
+            newW = top[1];
+            stackPerfects++;
+            stackPerfectTimer = 0.9f;
+            buzz(30);
+        } else {
+            newLeft = overlapL;
+            newW = overlapR - overlapL;
+            float cutLeft = stackX < top[0] ? stackX : overlapR;
+            float cutW = stackW - newW;
+            stackFalling.add(new float[]{cutLeft, blockTopY, cutW, 0});
+            buzz(15);
+        }
+        tower.add(new float[]{newLeft, newW});
+        stackFloors++;
+        score = stackFloors * 10 + stackPerfects * 25;
+        stackW = newW;
+        stackDir = -stackDir;
+        stackX = stackDir > 0 ? -44f : 44f - stackW;
+    }
+
+    private void drawStack(Canvas c) {
+        fill(0xFF0B0B14);
+        c.drawRect(0, 0, w, h, paint);
+        // ground
+        fill(0xFF26263A);
+        rect.set(0, Y(38f + stackCam), w, h);
+        c.drawRect(rect, paint);
+        for (int i = 0; i < tower.size(); i++) {
+            float[] f = tower.get(i);
+            float bottom = 38f - i * 7f + stackCam;
+            if (bottom < -50f || bottom - 7f > 52f) continue;
+            roundRect(c, f[0], bottom - 7f, f[0] + f[1], bottom, 1.2f,
+                    STACK_COLORS[i % STACK_COLORS.length]);
+        }
+        for (float[] f : stackFalling) {
+            roundRect(c, f[0], f[1], f[0] + f[2], f[1] + 7f, 1.2f, 0xFF8E8EA8);
+        }
+        if (state != OVER) {
+            float bottom = 38f - tower.size() * 7f + stackCam;
+            roundRect(c, stackX, bottom - 7f, stackX + stackW, bottom, 1.2f,
+                    STACK_COLORS[tower.size() % STACK_COLORS.length]);
+            // guide line down to the tower top
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(0.35f * u);
+            paint.setColor(0x44FFFFFF);
+            c.drawLine(X(stackX), Y(bottom), X(stackX), Y(bottom + 7f), paint);
+            c.drawLine(X(stackX + stackW), Y(bottom),
+                    X(stackX + stackW), Y(bottom + 7f), paint);
+        }
+        text(c, String.valueOf(score), 0, -40, 8, Color.WHITE,
+                Paint.Align.CENTER, true);
+        if (stackPerfectTimer > 0 && state == PLAY) {
+            text(c, "Perfect!", 0, -28, 7, 0xFFFFD54F, Paint.Align.CENTER, true);
+        }
+        if (state == READY) {
+            text(c, "Tap to drop the block", 0, -14, 5.5f, Color.WHITE,
+                    Paint.Align.CENTER, true);
+        } else if (state == OVER) {
+            drawOverlay(c, "Stacked " + stackFloors, "tap to retry");
+        }
+    }
+
+    // ---------- Lane Dodge ----------
+    private static final float[] LANE_X = {-26f, 0f, 26f};
+    // {lane, y, colourIdx, passedFlag}
+    private final ArrayList<float[]> dodgeCars = new ArrayList<>();
+    private int dodgeLane, dodgeNear;
+    private float dodgePlayerX, dodgeTime, dodgeSpawnTimer, dodgeScroll;
+    private static final int[] CAR_COLORS = {
+            0xFFEF5350, 0xFFFFCA28, 0xFFAB47BC, 0xFFFF9800, 0xFF66BB6A};
+
+    private void resetDodge() {
+        dodgeCars.clear();
+        dodgeLane = 1;
+        dodgePlayerX = 0;
+        dodgeTime = 0;
+        dodgeSpawnTimer = 0.6f;
+        dodgeScroll = 0;
+        dodgeNear = 0;
+    }
+
+    private float dodgeSpeed() {
+        return Math.min(78f, 42f + dodgeTime * 0.55f);
+    }
+
+    private void spawnDodgeRow() {
+        // 1 or 2 cars, never all 3 lanes: one lane always stays free.
+        int count = random.nextFloat() < 0.45f ? 2 : 1;
+        int[] lanes = {0, 1, 2};
+        for (int i = 2; i >= 1; i--) {
+            int j = random.nextInt(i + 1);
+            int tmp = lanes[i];
+            lanes[i] = lanes[j];
+            lanes[j] = tmp;
+        }
+        for (int i = 0; i < count; i++) {
+            dodgeCars.add(new float[]{lanes[i], -58f,
+                    random.nextInt(CAR_COLORS.length), 0});
+        }
+    }
+
+    private void updateDodge(float dt) {
+        if (state != PLAY) return;
+        dodgeTime += dt;
+        score = (int) (dodgeTime / 0.5f) + dodgeNear * 5;
+        float target = LANE_X[dodgeLane];
+        float step = 95f * dt;
+        if (dodgePlayerX < target) dodgePlayerX = Math.min(target, dodgePlayerX + step);
+        else if (dodgePlayerX > target) dodgePlayerX = Math.max(target, dodgePlayerX - step);
+        float speed = dodgeSpeed();
+        dodgeScroll = (dodgeScroll + speed * dt) % 14f;
+        dodgeSpawnTimer -= dt;
+        if (dodgeSpawnTimer <= 0) {
+            spawnDodgeRow();
+            dodgeSpawnTimer = Math.max(0.55f, 1.1f - dodgeTime * 0.008f);
+        }
+        for (int i = dodgeCars.size() - 1; i >= 0; i--) {
+            float[] car = dodgeCars.get(i);
+            float prevY = car[1];
+            car[1] += speed * dt;
+            float carX = LANE_X[(int) car[0]];
+            if (Math.abs(carX - dodgePlayerX) < 11f && Math.abs(car[1] - 30f) < 15f) {
+                buzz(150);
+                gameOver();
+                return;
+            }
+            if (car[3] == 0 && prevY < 30f && car[1] >= 30f) {
+                car[3] = 1;
+                if (Math.abs((int) car[0] - dodgeLane) == 1) {
+                    dodgeNear++;
+                    score = (int) (dodgeTime / 0.5f) + dodgeNear * 5;
+                    buzz(10);
+                }
+            }
+            if (car[1] > 62f) dodgeCars.remove(i);
+        }
+    }
+
+    private void dodgeMove(int dir) {
+        int next = Math.max(0, Math.min(2, dodgeLane + dir));
+        if (next != dodgeLane) {
+            dodgeLane = next;
+            buzz(12);
+        }
+    }
+
+    private void drawCar(Canvas c, float x, float y, int colour, boolean player) {
+        // wheels
+        roundRect(c, x - 7.4f, y - 7.5f, x - 5.4f, y - 3.5f, 0.8f, 0xFF14141C);
+        roundRect(c, x + 5.4f, y - 7.5f, x + 7.4f, y - 3.5f, 0.8f, 0xFF14141C);
+        roundRect(c, x - 7.4f, y + 3.5f, x - 5.4f, y + 7.5f, 0.8f, 0xFF14141C);
+        roundRect(c, x + 5.4f, y + 3.5f, x + 7.4f, y + 7.5f, 0.8f, 0xFF14141C);
+        // body + cabin
+        roundRect(c, x - 6.2f, y - 10f, x + 6.2f, y + 10f, 3, colour);
+        roundRect(c, x - 4.6f, y - 4.5f, x + 4.6f, y + 4f, 2, 0xFF1C2A3A);
+        // headlights (traffic faces the player, player faces up)
+        float lightY = player ? y - 9f : y + 8.2f;
+        circle(c, x - 3.8f, lightY, 1.3f, 0xFFFFF9C4);
+        circle(c, x + 3.8f, lightY, 1.3f, 0xFFFFF9C4);
+    }
+
+    private void drawDodge(Canvas c) {
+        fill(0xFF12240F);
+        c.drawRect(0, 0, w, h, paint);
+        fill(0xFF26262E);
+        rect.set(X(-40f), 0, X(40f), h);
+        c.drawRect(rect, paint);
+        // lane dashes
+        for (float dashX : new float[]{-13f, 13f}) {
+            for (float y = -56f + dodgeScroll; y < 56f; y += 14f) {
+                roundRect(c, dashX - 0.7f, y, dashX + 0.7f, y + 7f, 0.7f,
+                        0xFFB0B0C0);
+            }
+        }
+        for (float[] car : dodgeCars) {
+            drawCar(c, LANE_X[(int) car[0]], car[1],
+                    CAR_COLORS[(int) car[2]], false);
+        }
+        drawCar(c, dodgePlayerX, 30f, 0xFF42A5F5, true);
+        text(c, String.valueOf(score), 0, -40, 8, Color.WHITE,
+                Paint.Align.CENTER, true);
+        if (state == READY) {
+            text(c, "Swipe or tap sides", 0, -14, 5.5f, Color.WHITE,
+                    Paint.Align.CENTER, true);
+            text(c, "dodge the traffic", 0, -6, 4.8f, 0xFFB0B0C0,
+                    Paint.Align.CENTER, false);
+        } else if (state == OVER) {
+            drawOverlay(c, "Crash!", "tap to retry");
+        }
+    }
+
     // ---------- multiplayer ----------
     private void openMultiplayer() {
         if (getContext() instanceof MainActivity) {
@@ -1952,6 +2764,10 @@ class ArcadeView extends View {
                 case SIMON: startSimonPlayback(); break;
                 case WHACK: state = PLAY; break;
                 case CATCH: state = PLAY; break;
+                case REACTION: beginReaction(); break;
+                case NUMBERS: state = PLAY; break;
+                case PAIRS: state = PLAY; break;
+                case SLICE: state = PLAY; break;
             }
         }
         if (mpRace && state == PLAY) {
@@ -1966,6 +2782,9 @@ class ArcadeView extends View {
                     for (boolean[] row : bricks) for (boolean b : row) if (b) left++;
                     aux = lives * 100 + left;
                 }
+                else if (screen == REACTION) aux = reactRound;
+                else if (screen == NUMBERS) aux = numNext;
+                else if (screen == PAIRS) aux = pairsFound;
                 net.sendState(score, true, aux);
             }
         }
@@ -2247,6 +3066,11 @@ class ArcadeView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 if (screen == MENU && menuMoved < 3.5f) menuTap(ux, uy);
+                else if (screen == DODGE && state == PLAY
+                        && Math.hypot(ux - downUX, uy - downUY) < 4f) {
+                    if (ux < -13f) dodgeMove(-1);
+                    else if (ux > 13f) dodgeMove(1);
+                }
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 return true;
@@ -2381,6 +3205,63 @@ class ArcadeView extends View {
                     state = PLAY;
                 }
                 break;
+            case REACTION:
+                if (inCountdown()) break;
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(REACTION);
+                } else if (state == READY) {
+                    beginReaction();
+                } else {
+                    reactionTap();
+                }
+                break;
+            case NUMBERS:
+                if (inCountdown()) break;
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(NUMBERS);
+                } else if (state == READY) {
+                    state = PLAY;
+                } else {
+                    numbersTap(ux, uy);
+                }
+                break;
+            case PAIRS:
+                if (inCountdown()) break;
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(PAIRS);
+                } else if (state == READY) {
+                    state = PLAY;
+                } else {
+                    pairsTap(ux, uy);
+                }
+                break;
+            case SLICE:
+                if (inCountdown()) break;
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(SLICE);
+                } else if (state == READY) {
+                    state = PLAY;
+                } else {
+                    sliceTrail.clear();
+                    sliceTrail.add(new float[]{ux, uy, 0.22f});
+                }
+                break;
+            case STACK:
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(STACK);
+                } else if (state == READY) {
+                    state = PLAY;
+                } else {
+                    dropStack();
+                }
+                break;
+            case DODGE:
+                if (state == OVER) {
+                    if (SystemClock.uptimeMillis() - overAt > 600) retryOrMp(DODGE);
+                } else if (state == READY) {
+                    state = PLAY;
+                }
+                break;
         }
     }
 
@@ -2436,6 +3317,19 @@ class ArcadeView extends View {
                     anchorUY = uy;
                 } else if (dy > 10f) {
                     hardDropBlocks();
+                    anchorUX = ux;
+                    anchorUY = uy;
+                }
+                break;
+            }
+            case SLICE:
+                if (state == PLAY && !inCountdown()) sliceDrag(ux, uy);
+                break;
+            case DODGE: {
+                if (state != PLAY) break;
+                float dx = ux - anchorUX;
+                if (Math.abs(dx) > 8f) {
+                    dodgeMove(dx > 0 ? 1 : -1);
                     anchorUX = ux;
                     anchorUY = uy;
                 }
