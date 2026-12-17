@@ -2,7 +2,8 @@
  * Pocket Arcade for AsteroidOS — 12 mini-games (Flappy, Snake,
  * Breakout, Tap Rush, 2048, Simon, Whack-a-Mole, Pong, Star Catch,
  * Mines, Blocks, Asteroids; rules in ../../GAMES.md),
- * single-player and LAN multiplayer (up to 6 watches, Wear OS and
+ * single-player and Bluetooth multiplayer (up to 6 nearby watches,
+ * Wear OS and
  * AsteroidOS mixed; protocol in ../../PROTOCOL.md).
  *
  * Port of the Wear OS Java version (../../app/.../MainActivity.java):
@@ -27,7 +28,7 @@
  * ios-color-palette-outline, ios-paw-outline, ios-circle-outline,
  * ios-star-outline, ios-flag-outline, ios-apps-outline,
  * ios-planet-outline, ios-add-circle-outline, ios-log-in,
- * ios-wifi-outline, ios-person-outline, ios-arrow-back,
+ * ios-bluetooth-outline, ios-person-outline, ios-arrow-back,
  * ios-close-circle-outline).
  *
  * Geometry inside the round bezel (unit space, radius 50):
@@ -141,25 +142,52 @@ Application {
     // ---------- identity / network ----------
     property string playerId: ""
     property string myName: "Asteroid"
-    property bool netStarted: false
     property string statusMsg: ""
 
-    UdpNet {
+    BtNet {
         id: net
         onMessageReceived: app.handleMessage(msg, fromAddress)
+        onErrorOccurred: {
+            if (!app.roomActive || !app.welcomed)
+                app.statusMsg = message
+        }
+        onClientConnected: {
+            // New joiner learns room/game from ANNOUNCE + ROSTER.
+            if (app.isHost && app.roomActive) {
+                app.hostAnnounce()
+                app.hostBroadcastRoster()
+            }
+        }
+        onPeerDisconnected: app.onPeerDisconnected(address)
     }
 
     function ensureNet() {
-        if (netStarted) return true
-        netStarted = net.start()
-        if (!netStarted)
-            statusMsg = qsTr("Wi-Fi network unavailable")
-        return netStarted
+        if (!net.available) {
+            statusMsg = qsTr("Bluetooth unavailable")
+            return false
+        }
+        return true
     }
     function checkIdleNet() {
-        if (navStack.length === 0 && !roomActive && netStarted) {
+        if (navStack.length === 0 && !roomActive)
             net.stop()
-            netStarted = false
+    }
+    function onPeerDisconnected(address) {
+        if (isHost) {
+            // Drop the player whose socket went away.
+            var gone = null
+            for (var i = 0; i < players.length; i++)
+                if (players[i].addr === address) gone = players[i]
+            if (gone) handleLeave(gone.pid)
+        } else if (role === "client" && roomActive) {
+            // Host socket closed: same as host LEAVE.
+            if (!welcomed) {
+                statusMsg = qsTr("Could not connect")
+                leaveRoom()
+                popPage() // back to discovery
+            } else {
+                handleLeave(hostPid)
+            }
         }
     }
 
@@ -214,6 +242,8 @@ Application {
             // Swiping out of a race also abandons the lobby below.
             if (wasGame && navStack.length > 0) popToMenu()
         }
+        if (popped === "discovery")
+            net.stopDiscovery()
         if (popped === "game") {
             phase = "idle"
             raceActive = false
@@ -232,7 +262,6 @@ Application {
     property bool welcomed: false
     property bool hostGone: false
     property var players: []            // {slot,pid,name,addr,lastSeen,score,alive,aux,finished,finishScore}
-    property var rooms: []              // discovery {room,game,count,state,hostName,hostAddr,hostPid,lastSeen}
     property var results: []            // podium {slot,name,score}
     property bool raceActive: false
     property double lastRaceSeed: -1
@@ -252,10 +281,12 @@ Application {
 
     // ---------- PA1 protocol ----------
     function sendMsg(type, payload, addr) {
+        // Routing is in BtNet: host writes to all clients, a
+        // client writes to the host. addr is kept for call-site
+        // symmetry with the protocol logic and ignored.
         var line = "PA1|" + type + "|" + room + "|" + playerId + "|"
                  + myName + "|" + (payload || "")
-        if (addr) net.sendTo(line, addr)
-        else net.sendBroadcast(line)
+        net.send(line)
     }
     function sendMsg3(type, payload) {
         // START/FINISH/RESULT are broadcast x3 per PROTOCOL.md.
@@ -295,8 +326,25 @@ Application {
         var payload = parts.slice(5).join("|")
         if (pid === playerId) return
 
-        if (type === "ANNOUNCE") {
-            if (discovering) noteRoom(msgRoom, pid, name, from, parts)
+        // A joining client does not know the room code until the
+        // host's ANNOUNCE/WELCOME/ROSTER arrives over its socket.
+        if (role === "client" && roomActive && room === ""
+                && (type === "ANNOUNCE" || type === "WELCOME"
+                    || type === "ROSTER" || type === "FULL")) {
+            room = msgRoom
+            hostPid = pid
+            hostAddr = from
+            if (type === "ANNOUNCE") {
+                roomGame = parts[5] || roomGame
+                sendMsg("JOIN", "", hostAddr)
+                return
+            }
+        } else if (type === "ANNOUNCE") {
+            return // lobby info only; discovery is Bluetooth scan
+        }
+        // Wear OS clients JOIN before learning the room code.
+        if (type === "JOIN" && isHost && msgRoom === "") {
+            hostHandleJoin(pid, name, from)
             return
         }
         if (!roomActive || msgRoom !== room) return
@@ -317,6 +365,7 @@ Application {
             statusMsg = qsTr("Room %1 is full").arg(room)
             roomActive = false
             role = ""
+            net.stop()
             popPage() // back to discovery
         } else if (type === "ROSTER" && role === "client") {
             applyRoster(payload, pid, from)
@@ -337,7 +386,7 @@ Application {
             p.finishScore = p.score
             touchPlayers()
             if (isHost && parts[6] !== "r") {
-                net.sendBroadcast("PA1|FINISH|" + room + "|" + pid + "|"
+                net.send("PA1|FINISH|" + room + "|" + pid + "|"
                                   + name + "|" + parts[5] + "|r")
             }
             if (isHost) hostCheckAllFinished()
@@ -384,34 +433,10 @@ Application {
         touchPlayers()
     }
 
-    // ---------- discovery ----------
-    function noteRoom(msgRoom, pid, name, from, parts) {
-        var entry = null
-        for (var i = 0; i < rooms.length; i++) {
-            if (rooms[i].room === msgRoom && rooms[i].hostPid === pid)
-                entry = rooms[i]
-        }
-        if (!entry) {
-            entry = { room: msgRoom, hostPid: pid }
-            rooms = rooms.concat([entry])
-        }
-        entry.game = parts[5] || ""
-        entry.count = parseInt(parts[6]) || 1
-        entry.state = parts[7] || "lobby"
-        entry.hostName = name
-        entry.hostAddr = from
-        entry.lastSeen = Date.now()
-        rooms = rooms.slice()
-    }
-    function expireRooms() {
-        var now = Date.now()
-        var kept = rooms.filter(function (r) { return now - r.lastSeen < 3500 })
-        if (kept.length !== rooms.length) rooms = kept
-    }
-
     // ---------- hosting / joining ----------
     function hostRoom(game) {
         if (!ensureNet()) return
+        if (!net.host()) return
         role = "host"
         roomActive = true
         roomGame = game
@@ -428,24 +453,28 @@ Application {
     }
 
     function joinRoom(entry) {
+        // entry: {name, address} from Bluetooth discovery. Room
+        // code and game arrive via ANNOUNCE/WELCOME (handleMessage).
         if (!ensureNet()) return
+        net.stopDiscovery()
         role = "client"
         roomActive = true
-        room = entry.room
-        roomGame = entry.game
-        hostPid = entry.hostPid
-        hostAddr = entry.hostAddr
+        room = ""
+        roomGame = ""
+        hostPid = ""
+        hostAddr = entry.address
         mySlot = -1
         welcomed = false
         hostGone = false
         players = []
         statusMsg = ""
         pushPage(lobbyPage, "lobby")
-        sendMsg("JOIN", "", hostAddr)
+        net.join(entry.address)
     }
 
     function leaveRoom() {
         if (roomActive) sendMsg("LEAVE", "")
+        net.stop()
         roomActive = false
         role = ""
         room = ""
@@ -540,12 +569,11 @@ Application {
         p.alive = parts[6] === "1"
         p.aux = parseInt(parts[7]) || 0
         touchPlayers()
-        // Host relays STATE so a client whose broadcast only reached
-        // the host still reaches everyone. Relayed copies carry a
+        // Host relays STATE so every client sees everyone else. Relayed copies carry a
         // trailing "|r" field (PROTOCOL.md) so they are never
         // relayed twice.
         if (isHost && raceActive && parts[8] !== "r") {
-            net.sendBroadcast("PA1|STATE|" + room + "|" + pid + "|"
+            net.send("PA1|STATE|" + room + "|" + pid + "|"
                               + name + "|" + parts[5] + "|" + parts[6]
                               + "|" + parts[7] + "|r")
         }
@@ -579,13 +607,12 @@ Application {
     }
 
     // 1 Hz lobby housekeeping: announce/roster, ping/join retry,
-    // discovery expiry, dropping silent lobby entries (host).
+    // dropping silent lobby entries (host).
     Timer {
         interval: 1000
         repeat: true
-        running: app.discovering || app.roomActive
+        running: app.roomActive
         onTriggered: {
-            app.expireRooms()
             if (!app.roomActive) return
             if (app.isHost) {
                 app.hostAnnounce()
@@ -598,7 +625,7 @@ Application {
                     app.hostBroadcastRoster()
                 }
             } else if (app.role === "client") {
-                if (!app.welcomed)
+                if (!app.welcomed && app.room !== "")
                     app.sendMsg("JOIN", "", app.hostAddr)
                 else if (!app.raceActive)
                     app.sendMsg("PING", "", app.hostAddr)
@@ -2665,11 +2692,19 @@ Application {
                         iconName: "ios-add-circle-outline"
                         onClicked: app.pushPage(hostPickPage, "pick")
                     }
+                    Label {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        color: "#8e8e8e"
+                        font.pixelSize: Dims.l(6)
+                        text: qsTr("Bluetooth · nearby watches")
+                    }
                     ListItem {
                         title: qsTr("Join game")
                         iconName: "ios-log-in"
                         onClicked: {
-                            app.rooms = []
+                            app.statusMsg = ""
+                            net.startDiscovery()
                             app.pushPage(discoveryPage, "discovery")
                         }
                     }
@@ -2771,29 +2806,32 @@ Application {
                         horizontalAlignment: Text.AlignHCenter
                         color: "#8e8e8e"
                         font.pixelSize: Dims.l(6)
-                        visible: app.rooms.length === 0
-                        text: qsTr("Searching for rooms…")
+                        visible: net.hosts.length === 0
+                        text: net.discovering
+                              ? qsTr("Searching nearby…")
+                              : qsTr("No hosts found")
                     }
                     Repeater {
-                        model: app.rooms
+                        model: net.hosts
                         delegate: ListItem {
-                            title: modelData.room + " · "
-                                   + app.gameName(modelData.game) + " · "
-                                   + modelData.count + "/6"
-                                   + (modelData.state === "playing"
-                                      ? " · " + qsTr("playing") : "")
-                            iconName: "ios-wifi-outline"
-                            onClicked: {
-                                if (modelData.state !== "playing"
-                                        && modelData.count < 6)
-                                    app.joinRoom(modelData)
-                            }
+                            title: modelData.name
+                            iconName: "ios-bluetooth-outline"
+                            onClicked: app.joinRoom(modelData)
                         }
+                    }
+                    ListItem {
+                        title: qsTr("Search again")
+                        iconName: "ios-bluetooth-outline"
+                        visible: !net.discovering
+                        onClicked: net.startDiscovery()
                     }
                     ListItem {
                         title: qsTr("Back")
                         iconName: "ios-arrow-back"
-                        onClicked: app.popPage()
+                        onClicked: {
+                            net.stopDiscovery()
+                            app.popPage()
+                        }
                     }
                     Item { width: parent.width; height: parent.width * 0.2 }
                 }
@@ -2813,7 +2851,8 @@ Application {
                 animated: false
             }
             PageHeader {
-                text: qsTr("Room %1").arg(app.room)
+                text: app.room === "" ? qsTr("Joining…")
+                                      : qsTr("Room %1").arg(app.room)
                 z: 5
             }
             Flickable {
@@ -2830,9 +2869,12 @@ Application {
                         color: "#8e8e8e"
                         font.pixelSize: Dims.l(6)
                         elide: Text.ElideRight
-                        text: app.gameName(app.roomGame) + " · "
+                        text: (app.roomGame === "" ? qsTr("Bluetooth")
+                                : app.gameName(app.roomGame)) + " · "
                               + app.players.length + "/6"
-                              + (app.isHost ? "" : app.welcomed
+                              + (app.isHost
+                                 ? " · " + qsTr("nearby watches can join")
+                                 : app.welcomed
                                  ? "" : " · " + qsTr("joining…"))
                     }
                     Repeater {
