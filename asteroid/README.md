@@ -1,11 +1,13 @@
 # Pocket Arcade for AsteroidOS (`asteroid-arcade`)
 
-A 12-game mini-games collection for AsteroidOS — Flappy, Snake,
+An 18-game mini-games collection for AsteroidOS — Flappy, Snake,
 Breakout, Tap Rush, 2048, Simon, Whack-a-Mole, Pong, Star Catch,
-Mines, Blocks and Asteroids (rules in `../GAMES.md`) — with local
+Mines, Blocks, Asteroids, Reaction, Number Rush, Memory Pairs,
+Fruit Slice, Stack and Lane Dodge (rules in `../GAMES.md` and
+`../NEW_GAMES_SPEC.md`) — with local
 Bluetooth multiplayer for up to 6 nearby watches, AsteroidOS and
 Wear OS mixed.
-Menu is a scrollable list: Multiplayer first, then the 12 games.
+Menu is a scrollable list: Multiplayer first, then the 18 games.
 This is the AsteroidOS port of the Wear OS app in `../app/`;
 both speak the PA1 protocol in `../PROTOCOL.md` (Bluetooth
 Classic RFCOMM, service UUID
@@ -27,9 +29,11 @@ Qt.labs.settings.
   Share the code so players can tell rooms apart.
 - **Join game** → nearby Bluetooth hosts appear in a list → tap
   one to connect and join its lobby → wait for the host to Start.
-- 8 of the games are races: Flappy, Snake, Breakout, Tap Rush,
-  2048 (90 s), Simon, Whack-a-Mole (30 s) and Star Catch (45 s).
-  Pong, Mines, Blocks and Asteroids are single-player.
+- 12 of the games are races: Flappy, Snake, Breakout, Tap Rush,
+  2048 (90 s), Simon, Whack-a-Mole (30 s), Star Catch (45 s),
+  Reaction (5 rounds), Number Rush, Memory Pairs and
+  Fruit Slice (45 s). Pong, Mines, Blocks, Asteroids, Stack and
+  Lane Dodge are single-player.
 - Everyone simulates their own game from a shared seed (identical
   pipe gaps / food / targets / tile spawns / Simon sequence / mole
   order / star drops), `STATE` at 8 Hz drives the live
