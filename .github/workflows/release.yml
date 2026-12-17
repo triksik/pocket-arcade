@@ -68,4 +68,4 @@ jobs:
           TAG="v1.0.${{ github.run_number }}"
           gh release create "$TAG" pocket-arcade.apk asteroid-arcade.ipk \
             --title "Pocket Arcade $TAG" \
-            --notes "Wear OS 3.5 APK (debug-signed, sideload) and AsteroidOS IPK (opkg install). Multiplayer up to 6 watches, cross-platform over same Wi-Fi. See README for install steps."
+            --notes "Wear OS 3.5 APK (debug-signed, sideload) and AsteroidOS IPK (opkg install). Multiplayer up to 6 watches, cross-platform over local Bluetooth (no Wi-Fi, no pairing). See README for install steps."
