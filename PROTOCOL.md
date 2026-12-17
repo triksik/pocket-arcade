@@ -59,11 +59,14 @@ only the live leaderboard/ghosts use the network.
 | `PING` | client → host 1/s in lobby | *(empty)* | Keeps roster entry alive. Host drops entries silent > 5 s in lobby. |
 
 `game` is one of `flappy`, `snake`, `breakout`, `tap`, `2048`,
-`simon`, `whack`, `catch` (the 8 race games; Pong, Mines, Blocks
-and Asteroids are single-player).
+`simon`, `whack`, `catch`, `reaction`, `numbers`, `pairs`, `slice`
+(the 12 race games; Pong, Mines, Blocks, Asteroids, Stack and
+Lane Dodge are single-player).
 
 `STATE.aux` per game: flappy = bird Y × 10 (for ghost birds),
-snake = length, breakout = lives × 100 + bricks left, tap = 0.
+snake = length, breakout = lives × 100 + bricks left, tap = 0,
+reaction = rounds completed, numbers = next target, pairs = pairs
+found, slice = 0.
 
 ## Race flow
 
@@ -79,7 +82,10 @@ snake = length, breakout = lives × 100 + bricks left, tap = 0.
    - Tap Rush: identical target sequence, 30 s.
    - 2048: identical tile spawns, 90 s. Simon: identical sequence.
      Whack-a-Mole: identical mole order, 30 s. Star Catch:
-     identical drops, 45 s. (Consumption order in GAMES.md.)
+     identical drops, 45 s. Reaction: identical green-light delays.
+     Number Rush / Memory Pairs: identical shuffle. Fruit Slice:
+     identical fruit/bomb launches, 45 s. (Consumption order in
+     GAMES.md.)
 5. `STATE` at 8 Hz drives the live leaderboard (and flappy ghosts).
 6. When a player finishes they send `FINISH`. When everyone has
    finished — or the host ends the race early from the waiting

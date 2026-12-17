@@ -6,7 +6,7 @@ across both platforms.
 
 Round and square watches, any size: all layout is in unit space
 (100 units across the smaller dimension), so nothing is tuned to one
-model. The Wear OS APK is ~61 KB, zero dependencies.
+model. The Wear OS APK is ~69 KB, zero dependencies.
 
 ## Download
 
@@ -15,10 +15,14 @@ Prebuilt packages are on the
 `pocket-arcade.apk` for Wear OS, `asteroid-arcade.ipk` for AsteroidOS.
 CI rebuilds and republishes both on every push to `main`.
 
-## Games (12)
+## Games (18)
 
 Flappy · Snake · Breakout · Tap Rush · 2048 · Simon · Whack-a-Mole ·
-Pong · Star Catch · Mines · Blocks · Asteroids
+Pong · Star Catch · Mines · Blocks · Asteroids · Reaction ·
+Number Rush · Memory Pairs · Fruit Slice · Stack · Lane Dodge
+
+12 of them are multiplayer races; Pong, Mines, Blocks, Asteroids,
+Stack and Lane Dodge are single-player.
 
 Scrollable menu, high scores saved per game, crown support on Wear OS
 (menu, snake steering, paddles). Full rules in [GAMES.md](GAMES.md).

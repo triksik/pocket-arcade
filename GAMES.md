@@ -60,3 +60,26 @@ from the start, in this order, identically on both platforms:
 - Catch: per drop, float for x (-36..36), float for kind (<0.22 bomb).
 
 Single-player uses the same code with a random seed.
+
+## Six more games (18 total)
+
+- **Reaction** (race): 5 rounds, wait for green then tap. False start
+  = 1000 ms round, no tap in 2000 ms = 2000 ms round.
+  Score = max(0, 5000 - totalMs).
+- **Number Rush** (race): tap 1..16 in order on a shuffled 4x4 grid,
+  90 s cap. Score = tapped*100 + finish time bonus.
+- **Memory Pairs** (race): 4x3 cards, 6 shape pairs, mismatch flips
+  back after 700 ms, 120 s cap.
+  Score = pairs*200 - flips*5 + finish time bonus.
+- **Fruit Slice** (race): swipe through launched fruit (+10), avoid
+  bombs (-30 and 1 s stun), 45 s.
+- **Stack** (single): tap to drop sliding blocks, overhang is cut,
+  perfect alignment within 1.5 units keeps width + bonus.
+  Score = floors*10 + perfects*25.
+- **Lane Dodge** (single): 3-lane traffic dodger, swipe/tap to
+  change lane, near-miss +5, crash ends the run.
+
+Seeding for the new race games (same LCG, consumption order normative):
+Reaction 1 float/round (delay 1200+f*2800 ms); Number Rush 15 floats
+(Fisher-Yates i=15..1); Memory Pairs 11 floats (i=11..1); Fruit Slice
+4 floats/spawn every 700 ms (x, vx, vy, kind; kind<0.18 bomb).
